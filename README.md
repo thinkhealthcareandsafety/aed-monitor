@@ -1,0 +1,57 @@
+# AED Monitor
+
+Watches the status light (ASI) of a Defibtech Lifeline AED with a Raspberry Pi
+camera, records it and sends alerts. One Python file: `aedmon.py`.
+
+| AED light | Status shown |
+|---|---|
+| Short green flash every ~5 s | Ready |
+| Short red flash (+ beeps) | AED needs attention (battery, pads, self-test) |
+| Red on continuously | Service required |
+| No flash | No status flash (battery pack out, 9 V flat, AED missing) |
+| Light on continuously | AED switched on |
+
+Needs: Raspberry Pi OS, `python3-pil`, `rpicam-apps`, `git` (and `alsa-utils` for the microphone).
+
+## First install on a Pi
+
+```bash
+sudo apt install -y git python3-pil
+# read-only access key for this private repository
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/aed_deploy -C "$(hostname)"
+cat ~/.ssh/aed_deploy.pub        # add on GitHub: repo Settings > Deploy keys (read-only)
+cat >> ~/.ssh/config <<'EOF'
+Host github.com
+  HostName ssh.github.com
+  Port 443
+  User git
+  IdentityFile ~/.ssh/aed_deploy
+  StrictHostKeyChecking accept-new
+EOF
+git clone git@github.com:thinkhealthcareandsafety/aed-monitor.git ~/aed-monitor
+cd ~/aed-monitor && python3 aedmon.py          # test run (prints the dashboard password)
+sudo python3 aedmon.py --install-service       # start automatically on boot
+```
+
+Dashboard: `http://<pi-address>:8080`
+
+## Updating (only when you ask)
+
+* Dashboard: **Settings > Software > Check for updates > Update now**
+* or on the Pi: `python3 aedmon.py --update`, then restart it
+
+The new version is checked for errors before it is used. If it fails to start it
+goes back automatically. **Undo last update** (or `python3 aedmon.py --rollback`)
+returns to the previous version.
+
+Settings, passwords, the database and photos stay on the Pi (`aedmon_config.json`,
+`data/`) and are never uploaded.
+
+## Useful commands
+
+| What | Command |
+|---|---|
+| Show dashboard password | `python3 aedmon.py --show-password` |
+| Try without a camera | `python3 aedmon.py --demo` |
+| Service status / log | `systemctl status aed-monitor` / `journalctl -u aed-monitor -f` |
+| Stop / start | `sudo systemctl stop aed-monitor` / `sudo systemctl start aed-monitor` |

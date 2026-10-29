@@ -1,0 +1,7 @@
+# Local to each Pi - never upload (passwords, tokens, recordings)
+aedmon_config.json
+aedmon_config.json.*
+data/
+run.log
+__pycache__/
+*.pyc
