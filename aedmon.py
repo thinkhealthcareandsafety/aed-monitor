@@ -69,7 +69,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -1017,6 +1017,7 @@ class Monitor:
         if first:
             base = self.base = [float(Y[li]) for _, li in idx]
         delta, ms, mb = d["flash_delta"], d["min_sat"], d["min_bright"]
+        min_chroma = ms * mb / 2.12      # below this |u|+|v| no pixel can reach LED colour
         lit = lit_r = lit_g = lit_w = abs_r = abs_g = white = 0
         ysum = 0
         for k, (ci, li) in enumerate(idx):
@@ -1024,7 +1025,12 @@ class Monitor:
             if Y[li + 1] > yv:
                 yv = Y[li + 1]
             ysum += yv
-            col = pixel_colour(yv, U[ci] - 128, V[ci] - 128, ms, mb)
+            u, v = U[ci] - 128, V[ci] - 128
+            c = abs(u) + abs(v)
+            if yv < 235 and (c < min_chroma or yv + 1.78 * c < mb):
+                col = None                   # cheap reject: most pixels are dark or grey
+            else:
+                col = pixel_colour(yv, u, v, ms, mb)
             if col == "R":
                 abs_r += 1
             elif col == "G":
@@ -1058,9 +1064,9 @@ class Monitor:
             kind = "W"
         else:
             kind = "D"
-        if not flash:                         # slowly follow the "off" picture
+        if not flash and self.frame_count % 4 == 0:   # slowly follow the "off" picture
             for k, (ci, li) in enumerate(idx):
-                base[k] += (Y[li] - base[k]) * 0.05
+                base[k] += (Y[li] - base[k]) * 0.185      # = 4 steps of 0.05
         t = f.t
         with self.lock:
             if self.cfg["detection"]["roi"] != roi:
@@ -2362,7 +2368,8 @@ Restart=always
 RestartSec=5
 WatchdogSec=90
 NoNewPrivileges=yes
-Nice=-5
+# below normal priority: Wi-Fi and SSH must never wait for the camera analysis
+Nice=10
 
 [Install]
 WantedBy=multi-user.target
