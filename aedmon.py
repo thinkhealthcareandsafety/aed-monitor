@@ -65,11 +65,11 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageChops, ImageDraw
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -1130,7 +1130,7 @@ class Monitor:
         self.clear_notice("view")
 
     # ---- auto-find: the small area that flashes (jumps in brightness) ----
-    GW, GH = 64, 48
+    GW, GH = 128, 96
 
     def start_find(self, manual=True, seconds=None):
         with self.lock:
@@ -1146,39 +1146,58 @@ class Monitor:
         return True
 
     def _find_step(self, f, d):
+        # The whole picture is shrunk to a GW x GH grid of cell averages and compared with
+        # its "off" picture by Pillow (C code); Python only looks at the few cells that jumped.
         GW, GH = self.GW, self.GH
+        size = GW * GH
+        delta, ms, mb = d["flash_delta"], d["min_sat"], d["min_bright"]
+        g = Image.frombytes("L", (f.w, f.h), f.y).resize((GW, GH), Image.BOX)
         acc = self.find_acc
         if acc is None or acc["size"] != (f.w, f.h):
-            cw = f.w // 2
-            cells = []
-            for gy in range(GH):
-                for gx in range(GW):
-                    x = int((gx + 0.5) * f.w / GW) & ~1
-                    y = int((gy + 0.5) * f.h / GH) & ~1
-                    cells.append((y * f.w + x, (y // 2) * cw + x // 2))
-            acc = self.find_acc = {"size": (f.w, f.h), "cells": cells, "n": 0,
-                                   "base": [float(f.y[li]) for li, _ in cells],
-                                   "spk": [0] * (GW * GH), "ons": [0] * (GW * GH),
-                                   "last": [False] * (GW * GH), "col": [0] * (GW * GH)}
-        Y, U, V = f.y, f.u, f.v
-        base, spk, ons, last, col = acc["base"], acc["spk"], acc["ons"], acc["last"], acc["col"]
-        delta, ms, mb = d["flash_delta"], d["min_sat"], d["min_bright"]
-        for i, (li, ci) in enumerate(acc["cells"]):
-            yv = Y[li]
-            jump = yv - base[i] >= delta or (yv >= 235 and base[i] < 200)
-            c = None
-            if jump or yv >= mb:
-                c = pixel_colour(yv, U[ci] - 128, V[ci] - 128, ms, mb)
-            if c in ("R", "G"):
-                col[i] += 1
-            hit = jump and c is not None        # coloured or white-hot jump
-            if hit:
-                spk[i] += 1
-                if not last[i]:
-                    ons[i] += 1
-            else:
-                base[i] += (yv - base[i]) * 0.1
-            last[i] = hit
+            level = lambda n: Image.new("L", (GW, GH), n)
+            acc = self.find_acc = {
+                "size": (f.w, f.h), "n": 0, "cn": 0, "base": g, "prev": set(),
+                "spk": [0] * size, "ons": [0] * size, "col": [0] * size,
+                "234": level(234), "200": level(200), "mb": level(mb - 1)}
+            return
+        base = acc["base"]
+        # masks are "non-zero where true": a - b - (k - 1) > 0  <=>  a - b >= k
+        jumped = ImageChops.lighter(          # brighter by delta, or newly white-hot
+            ImageChops.subtract(g, base, 1.0, 1 - delta),
+            ImageChops.darker(ImageChops.subtract(g, acc["234"]),
+                              ImageChops.subtract(acc["200"], base)))
+        cand = self._cells(jumped)
+        sample = acc["n"] % 3 == 0            # steadily lit red/green cells (sampled)
+        bright = self._cells(ImageChops.subtract(g, acc["mb"])) if sample else []
+        if cand or bright:                    # colour is only needed for these few cells
+            cs = (f.w // 2, f.h // 2)
+            u = Image.frombytes("L", cs, f.u).resize((GW, GH), Image.BOX).tobytes()
+            v = Image.frombytes("L", cs, f.v).resize((GW, GH), Image.BOX).tobytes()
+            gb = g.tobytes()
+        hits = set()
+        if len(cand) < 0.25 * size:           # more = room light or a hand, not a status flash
+            for i in cand:
+                if pixel_colour(gb[i], u[i] - 128, v[i] - 128, ms, mb) is not None:
+                    hits.add(i)
+        spk, ons, prev = acc["spk"], acc["ons"], acc["prev"]
+        for i in hits:
+            spk[i] += 1
+            if i not in prev:
+                ons[i] += 1
+        acc["prev"] = hits
+        if sample and len(bright) < 0.25 * size:
+            acc["cn"] += 1
+            col = acc["col"]
+            for i in bright:
+                if pixel_colour(gb[i], u[i] - 128, v[i] - 128, ms, mb) in ("R", "G"):
+                    col[i] += 1
+        follow = Image.blend(base, g, 0.1)    # follow the "off" picture, except where it flashed
+        if hits:
+            mask = bytearray(size)
+            for i in hits:
+                mask[i] = 255
+            follow = Image.composite(base, follow, Image.frombytes("L", (GW, GH), bytes(mask)))
+        acc["base"] = follow
         acc["n"] += 1
         if f.t >= self.find_until:
             roi, how = self._find_finish(acc)
@@ -1199,6 +1218,16 @@ class Monitor:
                 if manual:
                     self.store.event("warning", "FINDING", self.find_result)
             log.info("auto-find: %s roi=%s", self.find_result if roi or manual else "nothing found", roi)
+
+    def _cells(self, mask):
+        """Grid indices of the set cells of a 0/255 mask (only its bounding box is scanned)."""
+        box = mask.getbbox()
+        if not box:
+            return []
+        x0, y0, x1, y1 = box
+        w = x1 - x0
+        return [(y0 + k // w) * self.GW + x0 + k % w
+                for k, m in enumerate(mask.crop(box).tobytes()) if m]
 
     def _grow(self, grid, thresh):
         GW, GH = self.GW, self.GH
@@ -1232,7 +1261,7 @@ class Monitor:
             s = 0.0
             if acc["ons"][i] >= 2 and acc["spk"][i] <= 0.5 * n:     # flashes, not a moving object
                 s = acc["ons"][i]
-                if cx is not None and math.hypot(i % GW - cx, i // GW - cy) <= 10:
+                if cx is not None and math.hypot(i % GW - cx, i // GW - cy) <= GW / 6:
                     s *= 1.5
             score.append(s)
         how = None
@@ -1241,15 +1270,16 @@ class Monitor:
             how = "flashing status light"
         else:
             # 2) a steadily lit red/green light (steady red = service, steady green = on)
-            colr = [c if c >= 0.6 * n else 0 for c in acc["col"]]
+            need = max(1, 0.6 * acc["cn"])
+            colr = [c if c >= need else 0 for c in acc["col"]]
             if max(colr) > 0:
-                x0, y0, x1, y1 = self._grow(colr, 0.6 * n)
+                x0, y0, x1, y1 = self._grow(colr, need)
                 how = "steady coloured light"
         if not how:
             return None, ""
         if (x1 - x0) > GW * 0.4 or (y1 - y0) > GH * 0.4:     # too big to be a status window
             return None, ""
-        pad = 1
+        pad = 2
         x0, y0 = max(x0 - pad, 0), max(y0 - pad, 0)
         x1, y1 = min(x1 + pad, GW - 1), min(y1 + pad, GH - 1)
         return valid_roi([x0 / GW, y0 / GH, (x1 - x0 + 1) / GW, (y1 - y0 + 1) / GH]), how
