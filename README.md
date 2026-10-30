@@ -47,6 +47,19 @@ returns to the previous version.
 Settings, passwords, the database and photos stay on the Pi (`aedmon_config.json`,
 `data/`) and are never uploaded.
 
+## Wi-Fi setup mode (for installing at a site)
+
+```bash
+sudo python3 ~/aed-monitor/aed_setup.py --install    # once; prints the setup password
+```
+
+If the Pi has no Wi-Fi for 3 minutes it opens its own network **AED-Setup-&lt;hostname&gt;**
+(password printed above, `sudo python3 aed_setup.py --show-password`). Join it with a phone:
+the setup page opens by itself (or go to `http://10.42.0.1`). Pick the site's Wi-Fi, type its
+password, press **Connect**. A wrong password brings the setup network back after about
+2 minutes. While in setup mode the Pi tries its known Wi-Fi again every 5 minutes, so a phone
+hotspot that comes back is rejoined by itself. Only 2.4 GHz networks without a login page work.
+
 ## Useful commands
 
 | What | Command |
