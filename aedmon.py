@@ -69,7 +69,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.3.1"
+VERSION = "3.3.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -708,7 +708,7 @@ class Monitor:
         self.stream_lock = threading.Lock()
         self.stream_clients = 0
         self.children = {}
-        self.cam_kicked = 0.0
+        self.cam_kicked, self.cam_kicks = 0.0, 0
         self.updater = Updater(data_dir)
         self.alerter = Alerter(self)
         self._reset_detection()
@@ -1444,15 +1444,24 @@ class Monitor:
         self.alerter.tick(now, status, detail_now)
 
         # camera stuck (no or identical pictures): kill rpicam-vid, the camera loop starts a new one
-        if (not self.demo and self.frame_t and now - self.frame_t > 20
-                and now - self.cam_kicked > 60):
-            self.cam_kicked = now
-            proc = self.children.get("camera")
-            log.warning("no new picture for %.0f s: restarting the camera", now - self.frame_t)
-            if proc and proc.poll() is None:
-                proc.kill()
-            else:
-                self.cam_restart.set()
+        last = self.frame_t or self.started
+        if not self.demo and now - last > 20:
+            if now - self.cam_kicked > 60:
+                self.cam_kicked = now
+                self.cam_kicks += 1
+                proc = self.children.get("camera")
+                log.warning("no new picture for %.0f s: restarting the camera", now - last)
+                if proc and proc.poll() is None:
+                    proc.kill()
+                else:
+                    self.cam_restart.set()
+            if self.cam_kicks >= 3:
+                self.set_notice("camstuck", "critical", "Camera stuck",
+                                "The camera gives no pictures even after restarting it. Restart the "
+                                "Pi (sudo reboot). If that does not help, check the camera cable.")
+        elif self.cam_kicks and now - last < 5:
+            self.cam_kicks = 0
+            self.clear_notice("camstuck")
 
         if view_bad and now - view_bad > 60:
             self.set_notice("view", "warning", "Camera view changed",
