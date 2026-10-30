@@ -132,6 +132,11 @@ class Setup:
         ssid = "AED-Setup-" + socket.gethostname()
         self.networks = scan()     # scan first: the radio cannot scan well while it is a hotspot
         _, names = nmcli("-t", "-f", "NAME", "con", "show")
+        if AP_CON in names.splitlines():
+            _, pmf = nmcli("-g", "802-11-wireless-security.pmf", "con", "show", AP_CON)
+            if pmf.strip() not in ("1", "disable"):   # made by version 1, which left PMF on
+                nmcli("con", "delete", AP_CON, timeout=120)
+                names = ""
         if AP_CON not in names.splitlines():   # create once: saving settings is slow on a Pi Zero
             code, out = nmcli("--wait", "120", "con", "add", "type", "wifi", "ifname", IFACE,
                               "con-name", AP_CON, "autoconnect", "no", "ssid", ssid,
@@ -139,6 +144,9 @@ class Setup:
                               "ipv4.method", "shared", "ipv6.method", "disabled",
                               "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
                               "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
+                              # the Pi's Wi-Fi chip cannot do PMF as a hotspot ("802.1X
+                              # supplicant took too long to authenticate")
+                              "wifi-sec.pmf", "disable",
                               "wifi-sec.psk", setup_password(), timeout=150)
             if code:
                 log.error("could not create the setup network: %s", out)
