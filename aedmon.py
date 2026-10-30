@@ -69,7 +69,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.3.0"
+VERSION = "3.3.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -708,6 +708,7 @@ class Monitor:
         self.stream_lock = threading.Lock()
         self.stream_clients = 0
         self.children = {}
+        self.cam_kicked = 0.0
         self.updater = Updater(data_dir)
         self.alerter = Alerter(self)
         self._reset_detection()
@@ -1441,6 +1442,17 @@ class Monitor:
         if change:
             self._on_change(*change)
         self.alerter.tick(now, status, detail_now)
+
+        # camera stuck (no or identical pictures): kill rpicam-vid, the camera loop starts a new one
+        if (not self.demo and self.frame_t and now - self.frame_t > 20
+                and now - self.cam_kicked > 60):
+            self.cam_kicked = now
+            proc = self.children.get("camera")
+            log.warning("no new picture for %.0f s: restarting the camera", now - self.frame_t)
+            if proc and proc.poll() is None:
+                proc.kill()
+            else:
+                self.cam_restart.set()
 
         if view_bad and now - view_bad > 60:
             self.set_notice("view", "warning", "Camera view changed",
