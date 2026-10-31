@@ -1,7 +1,7 @@
 # AED Monitor
 
 Watches the status light (ASI) of a Defibtech Lifeline AED with a Raspberry Pi
-camera, records it and sends alerts. One Python file: `aedmon.py`.
+camera, records it and sends alerts. The monitor is `aedmon.py`, the web page is `dashboard.html`.
 
 | AED light | Status shown |
 |---|---|
@@ -47,6 +47,21 @@ Then open `http://<pi-address>:8080` (or `http://aedpi:8080` over Tailscale). In
 live camera picture is also off until you press **Show live camera**. To get the old behaviour
 (dashboard always on), turn off **Settings > Dashboard & storage > Dashboard only when I ask**
 and restart the monitor.
+
+## The dashboard
+
+| Page | What it shows |
+|---|---|
+| Overview | current status, ready share, tiles (last flash, period, camera, CPU, memory, temperature, Wi-Fi, storage, alerts), control buttons, live camera, last 24 hours, recent events, status guide |
+| Trends | 6 h / 24 h / 7 d / 30 d: status timeline, ready share, flash period and counts, CPU, load, temperature, memory, Wi-Fi signal, camera speed, day-by-day table, outage and coverage summary |
+| System | health checks in plain words (power, heat, CPU, memory, storage, Wi-Fi, camera, services, clock), meters, network, services, software versions |
+| Events | filter by level, search, load more, CSV download, alert delivery log |
+| Snapshots | photo on every status change, filter, full-size viewer |
+| Settings | Site, Camera, Detection, Sound, Alert rules, Alert channels, Dashboard & storage, Software (updates), Display (theme, refresh rate, time format); unsaved-change markers, allowed ranges, restore defaults |
+
+Buttons: Auto-find light, Adjust box, Zoom, Show live camera, Save photo, Send test alert, Download report
+(one text file with health, settings without secrets, events and log for support), Restart monitor, Dashboard off.
+System numbers are stored once a minute for 90 days (the `sysmin` table).
 
 ## Updating (only when you ask)
 

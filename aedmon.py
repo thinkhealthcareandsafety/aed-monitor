@@ -22,7 +22,7 @@ Because the flash is so short, the camera runs at 25 frames/s in raw YUV
 (no JPEG work on the Pi) and every frame is analysed for a brightness jump
 inside the box, then the colour of the jump is read.
 
-One file, no OpenCV / numpy. Needs:  python3, python3-pil, rpicam-apps
+Two files (aedmon.py = monitor, dashboard.html = web page), no OpenCV / numpy. Needs:  python3, python3-pil, rpicam-apps
 (and alsa-utils for the optional microphone).
 
     python3 aedmon.py                     run (the dashboard is off until you ask for it)
@@ -70,7 +70,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.5.0"
+VERSION = "4.0.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -320,6 +320,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS minutes(
                 ts REAL PRIMARY KEY, status TEXT, green REAL, red REAL,
                 bright REAL, period REAL, beeps INTEGER);
+            CREATE TABLE IF NOT EXISTS sysmin(
+                ts REAL PRIMARY KEY, load1 REAL, cpu REAL, mem REAL, temp REAL,
+                wifi REAL, fps REAL, dropped INTEGER, mon_cpu REAL);
             CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
         """)
         self.db.commit()
@@ -343,10 +346,88 @@ class Store:
         self._run("INSERT OR REPLACE INTO minutes VALUES(?,?,?,?,?,?,?)",
                   (ts, status, green, red, bright, period, beeps))
 
-    def events(self, limit=100):
-        rows = self._run("SELECT ts,level,status,message,snapshot FROM events "
-                         "ORDER BY ts DESC LIMIT ?", (limit,), fetch=True)
+    def sysminute(self, ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu):
+        self._run("INSERT OR REPLACE INTO sysmin VALUES(?,?,?,?,?,?,?,?,?)",
+                  (ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu))
+
+    def events(self, limit=100, offset=0, level="", text=""):
+        where, args = [], []
+        if level in LEVEL_RANK:
+            where.append("level=?")
+            args.append(level)
+        if text:
+            where.append("(message LIKE ? OR status LIKE ?)")
+            args += ["%" + text + "%"] * 2
+        rows = self._run("SELECT ts,level,status,message,snapshot FROM events%s "
+                         "ORDER BY ts DESC LIMIT ? OFFSET ?" % (" WHERE " + " AND ".join(where) if where else ""),
+                         tuple(args) + (limit, offset), fetch=True)
         return [dict(zip(("ts", "level", "status", "message", "snapshot"), r)) for r in rows]
+
+    # worst status first: what a bucket of minutes is called when it held several statuses
+    WORST = ("CAMERA_ERROR", "SERVICE", "ATTENTION", "BEEPING", "DARK", "IN_USE", "UNCLEAR", "IRREGULAR",
+             "OVEREXPOSED", "NO_ROI", "READY", "FINDING", "STARTING")
+
+    def trends(self, hours):
+        """Everything the Trends page draws, thinned to about 600 points per series."""
+        now = time.time()
+        since = now - hours * 3600
+        bucket = max(60, int(hours * 3600 / 600) // 60 * 60)
+        by = {}
+        for b, status, n in self._run("SELECT CAST(ts/? AS INTEGER), status, COUNT(*) FROM minutes "
+                                      "WHERE ts>=? GROUP BY 1,2", (bucket, since), fetch=True):
+            by.setdefault(b, {})[status] = n
+        status_rows = []
+        for b in sorted(by):
+            c = by[b]
+            worst = next((w for w in self.WORST if w in c), next(iter(c)))
+            status_rows.append([b * bucket, worst, sum(c.values()), c.get("READY", 0)])
+        daily = {}
+        for d, status, n in self._run("SELECT date(ts,'unixepoch','localtime'), status, COUNT(*) FROM minutes "
+                                      "WHERE ts>=? GROUP BY 1,2", (since,), fetch=True):
+            row = daily.setdefault(d, {"d": d, "ready": 0, "warning": 0, "critical": 0, "info": 0, "total": 0})
+            level = STATUS.get(status, ("info",))[0]
+            row["ready" if level == "ok" else level] += n
+            row["total"] += n
+        sysrows = [[round(v, 2) if isinstance(v, float) else v for v in r] for r in self._run(
+            "SELECT CAST(ts/? AS INTEGER)*?, AVG(load1), AVG(cpu), AVG(mem), MAX(temp), AVG(wifi), "
+            "AVG(fps), SUM(dropped), AVG(mon_cpu) FROM sysmin WHERE ts>=? GROUP BY 1 ORDER BY 1",
+            (bucket, bucket, since), fetch=True)]
+        flashrows = [[round(v, 2) if isinstance(v, float) else v for v in r] for r in self._run(
+            "SELECT CAST(ts/? AS INTEGER)*?, SUM(green), SUM(red), AVG(period) FROM minutes "
+            "WHERE ts>=? GROUP BY 1 ORDER BY 1", (bucket, bucket, since), fetch=True)]
+        # one pass over the minutes: outages (consecutive problem minutes) and monitor downtime
+        total = ready = problem = down = longest = run = prev = 0
+        outages = 0
+        first = None
+        for ts, status in self._run("SELECT ts,status FROM minutes WHERE ts>=? ORDER BY ts", (since,), fetch=True):
+            first = first or ts
+            if prev and ts - prev > 150:
+                down += int((ts - prev) / 60) - 1
+                run = 0
+            prev = ts
+            total += 1
+            ready += status == "READY"
+            if STATUS.get(status, ("info",))[0] == "critical":
+                problem += 1
+                run += 1
+                if run == 1:
+                    outages += 1
+                longest = max(longest, run)
+            else:
+                run = 0
+        span = int((now - first) / 60) if first else 0
+        incidents = self._run("SELECT COUNT(*) FROM events WHERE ts>=? AND level='critical'", (since,), fetch=True)
+        fl = self._run("SELECT SUM(green), SUM(red), AVG(period) FROM minutes WHERE ts>=?", (since,), fetch=True)
+        return {"hours": hours, "bucket": bucket, "since": since, "now": now, "status": status_rows,
+                "daily": [daily[k] for k in sorted(daily)], "sys": sysrows, "flash": flashrows,
+                "summary": {"ready_pct": round(100.0 * ready / total, 1) if total else None,
+                            "problem_min": problem, "outages": outages, "longest_outage_min": longest,
+                            "incidents": incidents[0][0] if incidents else 0,
+                            "coverage_pct": round(min(100.0, 100.0 * total / span), 1) if span > 5 else None,
+                            "monitor_down_min": down,
+                            "flashes_green": int(fl[0][0] or 0) if fl else 0,
+                            "flashes_red": int(fl[0][1] or 0) if fl else 0,
+                            "avg_period": round(fl[0][2], 1) if fl and fl[0][2] else None}}
 
     def minutes(self, since):
         rows = self._run("SELECT ts,status,green,red,period FROM minutes WHERE ts>=? ORDER BY ts",
@@ -363,6 +444,7 @@ class Store:
         cutoff = time.time() - days * 86400
         self._run("DELETE FROM events WHERE ts<?", (cutoff,))
         self._run("DELETE FROM minutes WHERE ts<?", (cutoff,))
+        self._run("DELETE FROM sysmin WHERE ts<?", (cutoff,))
 
 
 # --------------------------------------------------------------------------
@@ -685,6 +767,249 @@ def pixel_colour(yv, u, v, min_sat, min_bright):
 
 
 # --------------------------------------------------------------------------
+# System numbers for the dashboard (CPU, memory, power, Wi-Fi ...)
+# --------------------------------------------------------------------------
+THROTTLE_FLAGS = ((0x1, "Under-voltage now"), (0x2, "CPU speed capped now"), (0x4, "Throttled now"),
+                  (0x8, "Temperature limit now"), (0x10000, "Under-voltage since boot"),
+                  (0x20000, "Speed was capped since boot"), (0x40000, "Was throttled since boot"),
+                  (0x80000, "Temperature limit since boot"))
+
+
+def run_text(cmd, timeout=4):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+class SysProbe:
+    """Cheap reads of /proc and a few tiny commands. Nothing here may ever break the dashboard."""
+
+    def __init__(self, data_dir):
+        self.data_dir = data_dir
+        self.tick = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+        self.prev_cpu, self.prev_proc, self.cache = {}, {}, {}
+
+    def cached(self, name, ttl, fn):
+        now, hit = mono(), self.cache.get(name)
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+        try:
+            val = fn()
+        except Exception:
+            log.debug("probe %s failed", name, exc_info=True)
+            val = None
+        self.cache[name] = (now, val)
+        return val
+
+    def cpu(self, key):
+        """CPU busy % since the previous call with the same key."""
+        try:
+            with open("/proc/stat") as f:
+                v = [int(x) for x in f.readline().split()[1:9]]
+        except (OSError, ValueError):
+            return None
+        total, idle = sum(v), v[3] + v[4]
+        prev, self.prev_cpu[key] = self.prev_cpu.get(key), (total - idle, total)
+        if not prev or total <= prev[1]:
+            return None
+        return round(100.0 * (total - idle - prev[0]) / (total - prev[1]), 1)
+
+    def proc(self, key, pid):
+        """CPU % and memory of one process (the monitor itself, the camera program)."""
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                st = f.read()
+            rest = st[st.rindex(")") + 2:].split()
+            ticks = int(rest[11]) + int(rest[12])                    # utime + stime
+            with open("/proc/%d/statm" % pid) as f:
+                rss = int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        except (OSError, ValueError, IndexError):
+            return None
+        now, prev = mono(), self.prev_proc.get(key)
+        self.prev_proc[key] = (pid, ticks, now)
+        pct = None
+        if prev and prev[0] == pid and now > prev[2]:
+            pct = round(100.0 * (ticks - prev[1]) / self.tick / (now - prev[2]), 1)
+        return {"cpu": pct, "rss_mb": round(rss / 1048576, 1)}
+
+    @staticmethod
+    def mem():
+        try:
+            with open("/proc/meminfo") as f:
+                m = {k: int(v.split()[0]) for k, v in (l.split(":", 1) for l in f)}
+            total, avail = m["MemTotal"], m["MemAvailable"]
+        except (OSError, ValueError, KeyError):
+            return None
+        swap = m.get("SwapTotal", 0)
+        return {"total_mb": total // 1024, "avail_mb": avail // 1024,
+                "used_pct": round(100.0 * (total - avail) / total, 1),
+                "swap_total_mb": swap // 1024, "swap_used_mb": (swap - m.get("SwapFree", 0)) // 1024}
+
+    @staticmethod
+    def temp():
+        try:
+            with open("/sys/class/thermal/thermal_zone0/temp") as f:
+                return round(int(f.read()) / 1000, 1)
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
+    def wifi_dbm():
+        try:
+            with open("/proc/net/wireless") as f:
+                for line in f.read().splitlines()[2:]:
+                    parts = line.split()
+                    if parts and parts[0].startswith("wlan"):
+                        return float(parts[3].rstrip("."))
+        except (OSError, ValueError, IndexError):
+            pass
+        return None
+
+    def snapshot(self, children, key):
+        """The numbers that are drawn live and stored every minute."""
+        try:
+            load = os.getloadavg()
+        except OSError:
+            load = (None, None, None)
+        out = {"cpu": self.cpu(key), "load": [round(x, 2) if x is not None else None for x in load],
+               "cores": os.cpu_count() or 1, "mem": self.mem(), "temp": self.temp(), "wifi_dbm": self.wifi_dbm(),
+               "mon": self.proc("mon-" + key, os.getpid())}
+        cam = children.get("camera")
+        out["cam"] = self.proc("cam-" + key, cam.pid) if cam and cam.poll() is None else None
+        return out
+
+    def quick(self, children):
+        return self.cached("quick", 1.5, lambda: self.snapshot(children, "ui"))
+
+    def throttled(self):
+        out = run_text(["vcgencmd", "get_throttled"])
+        try:
+            v = int(out.split("=")[1], 16)
+        except (IndexError, ValueError):
+            return None
+        return {"raw": v, "flags": [name for bit, name in THROTTLE_FLAGS if v & bit]}
+
+    def wifi_link(self):
+        out = run_text([shutil.which("iw") or "/usr/sbin/iw", "dev", "wlan0", "link"])
+        info = {}
+        for line in out.splitlines():
+            line = line.strip()
+            for key, name in (("SSID:", "ssid"), ("signal:", "signal"), ("tx bitrate:", "bitrate"), ("freq:", "freq")):
+                if line.startswith(key):
+                    info[name] = line.split(":", 1)[1].strip()
+        return info or None
+
+    def services(self):
+        names = ["aed-monitor", "aed-setup", "wifi-watchdog.timer", "tailscaled", "NetworkManager", "ssh"]
+        out = run_text(["systemctl", "is-active"] + names).splitlines()
+        return dict(zip(names, out)) if len(out) == len(names) else None
+
+    def details(self, children, monitor_state):
+        def build():
+            d = {"now": self.snapshot(children, "sys")}
+            d["disk"] = None
+            try:
+                u = shutil.disk_usage("/")
+                d["disk"] = {"total_gb": round(u.total / 1e9, 1), "used_gb": round(u.used / 1e9, 1),
+                             "free_gb": round(u.free / 1e9, 1), "used_pct": round(100.0 * u.used / u.total, 1)}
+            except OSError:
+                pass
+            try:
+                with open("/proc/uptime") as f:
+                    d["uptime"] = float(f.read().split()[0])
+            except (OSError, ValueError):
+                d["uptime"] = None
+            # slow-changing things are looked up rarely: opening this page must stay cheap
+            d["throttled"] = self.cached("throttled", 10, self.throttled)
+            d["wifi"] = self.cached("wifi", 10, self.wifi_link)
+            d["addresses"] = self.cached("addr", 60, lambda: run_text(["hostname", "-I"]).split())
+            d["tailscale"] = self.cached("ts", 60, lambda: run_text(["tailscale", "ip", "-4"]).split()[:1])
+            d["services"] = self.cached("svc", 20, self.services)
+            d["ntp_synced"] = self.cached("ntp", 120, lambda: {"yes": True, "no": False}.get(
+                run_text(["timedatectl", "show", "-p", "NTPSynchronized", "--value"])))
+            osname = ""
+            try:
+                with open("/etc/os-release") as f:
+                    osname = dict(l.strip().split("=", 1) for l in f if "=" in l).get("PRETTY_NAME", "").strip('"')
+            except OSError:
+                pass
+            try:
+                import PIL
+                pil = PIL.__version__
+            except (ImportError, AttributeError):
+                pil = ""
+            d["software"] = {"os": osname, "kernel": os.uname().release if hasattr(os, "uname") else "",
+                             "python": sys.version.split()[0], "pillow": pil, "host": socket.gethostname()}
+            return d
+        d = dict(self.cached("details", 8, build) or {})
+        d["checks"] = health_checks(d, monitor_state)
+        return d
+
+
+def health_checks(d, ms):
+    """Plain-language checks, worst first is decided by the page: [{name, level, text}]."""
+    out = []
+
+    def add(name, level, text):
+        out.append({"name": name, "level": level, "text": text})
+    now = d.get("now") or {}
+    th = d.get("throttled")
+    if th is not None:
+        if th["raw"] & 0x1:
+            add("Power supply", "critical", "Under-voltage right now: use a better power supply (5 V, 2.5 A) and a short cable.")
+        elif th["raw"] & 0x10000:
+            add("Power supply", "warning", "Under-voltage happened since the last start. Check the power supply and cable.")
+        else:
+            add("Power supply", "ok", "No power problems since the last start.")
+    t = now.get("temp")
+    if t is not None:
+        add("Temperature", "critical" if t >= 80 else "warning" if t >= 70 else "ok",
+            "%.1f °C%s" % (t, " (too hot: give it air)" if t >= 70 else ""))
+    load, cores = (now.get("load") or [None])[0], now.get("cores") or 1
+    if load is not None:
+        r = load / cores
+        add("CPU load", "critical" if r >= 3 else "warning" if r >= 1.5 else "ok",
+            "Load %.2f on %d core%s%s" % (load, cores, "" if cores == 1 else "s",
+                                          ": overloaded, the Pi cannot keep up" if r >= 3 else
+                                          ": busy" if r >= 1.5 else ""))
+    mem = now.get("mem")
+    if mem:
+        a = mem["avail_mb"]
+        add("Memory", "critical" if a < 30 else "warning" if a < 60 else "ok",
+            "%d MB free of %d MB%s" % (a, mem["total_mb"], ", swap %d MB in use" % mem["swap_used_mb"]
+                                        if mem["swap_used_mb"] > 50 else ""))
+    disk = d.get("disk")
+    if disk:
+        add("Storage", "critical" if disk["free_gb"] < 0.5 else "warning" if disk["free_gb"] < 2 else "ok",
+            "%.1f GB free of %.1f GB" % (disk["free_gb"], disk["total_gb"]))
+    dbm = now.get("wifi_dbm")
+    if dbm is not None:
+        add("Wi-Fi signal", "critical" if dbm < -80 else "warning" if dbm < -70 else "ok",
+            "%d dBm%s" % (dbm, " (weak: move the Pi or the router closer)" if dbm < -70 else ""))
+    fa, fps = ms.get("frame_age"), ms.get("fps")
+    if fa is not None:
+        if fa > 15:
+            add("Camera", "critical", "No picture for %d s." % fa)
+        elif ms.get("target_fps") and fps and fps < 0.8 * ms["target_fps"]:
+            add("Camera", "warning", "%.1f fps, below the %g fps asked for: the Pi is too slow." % (fps, ms["target_fps"]))
+        else:
+            add("Camera", "ok", "%.1f fps" % fps if fps else "Picture is arriving.")
+    sv = d.get("services")
+    if sv:
+        for unit, label, level in (("aed-monitor", "Monitor service", "critical"),
+                                    ("aed-setup", "Wi-Fi setup mode", "warning"),
+                                    ("wifi-watchdog.timer", "Wi-Fi watchdog", "warning")):
+            ok = sv.get(unit) == "active"
+            add(label, "ok" if ok else level, "Running" if ok else "Not running (%s)" % sv.get(unit))
+    if d.get("ntp_synced") is not None:
+        add("Clock", "ok" if d["ntp_synced"] else "warning",
+            "Synchronised with the internet" if d["ntp_synced"] else "Not synchronised: times may be wrong until the Pi is online")
+    return out
+
+
+# --------------------------------------------------------------------------
 # Monitor
 # --------------------------------------------------------------------------
 class Monitor:
@@ -712,6 +1037,9 @@ class Monitor:
         self.stream_clients = 0
         self.children = {}
         self.cam_kicked, self.cam_kicks = 0.0, 0
+        self.probe = SysProbe(data_dir)
+        self.web_ctl = None                        # set by WebControl when the dashboard is on request
+        self.ready_cache, self.ready_cache_t = (None, None), -1e9
         self.updater = Updater(data_dir)
         self.alerter = Alerter(self)
         self._reset_detection()
@@ -1264,9 +1592,11 @@ class Monitor:
             cx, cy = (prev[0] + prev[2] / 2) * GW, (prev[1] + prev[3] / 2) * GH
         # 1) cells that flashed repeatedly (a status flash every few seconds)
         score = []
+        secs = self.cfg["detection"]["find_seconds"]
+        lo, hi = (2, 1e9) if self.find_manual else (3, max(8, 0.5 * secs))   # automatic: stricter
         for i in range(GW * GH):
             s = 0.0
-            if acc["ons"][i] >= 2 and acc["spk"][i] <= 0.5 * n:     # flashes, not a moving object
+            if lo <= acc["ons"][i] <= hi and acc["spk"][i] <= 0.5 * n:    # flashes, not a moving object
                 s = acc["ons"][i]
                 if cx is not None and math.hypot(i % GW - cx, i // GW - cy) <= GW / 6:
                     s *= 1.5
@@ -1402,6 +1732,10 @@ class Monitor:
             if p and len(longer) >= 4 and not (d["period_min"] <= p <= d["period_max"]):
                 return "IRREGULAR", "Green flash every %.1f s (normal is %g-%g s)." % (p, d["period_min"], d["period_max"])
             return "READY", ("Green flash every %.1f s." % p) if p else "Green flash seen."
+        if len(fl["U"]) > 15:
+            return "UNCLEAR", ("%d flashes in %d s: far too many for an AED. The picture is noisy or the room "
+                               "light is changing. Lower the exposure (EV), make the box smaller or raise "
+                               "'Flash brightness jump'." % (len(fl["U"]), ft))
         if len(fl["U"]) >= 2:
             return "UNCLEAR", "%d flashes in %d s but the colour is unclear." % (len(fl["U"]), ft)
         if now - self.analysis_start < ft:
@@ -1527,6 +1861,13 @@ class Monitor:
             bright = self.light["bright"] if self.light else None
         self.store.minute((time.time() // 60) * 60, status, len(fl["G"]), len(fl["R"]),
                           bright, period, self.beeps_in(now, 60))
+        try:
+            sn = self.probe.snapshot(self.children, "min")
+            self.store.sysminute((time.time() // 60) * 60, sn["load"][0], sn["cpu"],
+                                 sn["mem"]["used_pct"] if sn["mem"] else None, sn["temp"], sn["wifi_dbm"],
+                                 self.fps, self.system.get("dropped", 0), sn["mon"]["cpu"] if sn["mon"] else None)
+        except Exception:
+            log.exception("system history")
 
     # ---- Pi health: power, heat, disk, memory, speed ----
     def _health_check(self):
@@ -1666,17 +2007,50 @@ class Monitor:
                           "rms": round(self.audio_rms), "tone": self.audio_tone,
                           "beeps": self.beeps_in(now)},
                 "alerts": {"channels": self.alerter.channels(), "active": self.alerter.active,
-                           "results": list(self.alerter.results)[:5]},
+                           "results": list(self.alerter.results)[:20]},
                 "notices": [dict(v, key=k) for k, v in self.notices.items()],
                 "system": self.system,
+                "target_fps": self.cfg["camera"]["fps"],
                 "live": "".join(live),
             }
         if not st["alerts"]["channels"]:
             st["notices"].append({"key": "noalert", "level": "warning", "title": "No alerts set up",
                                   "detail": "Nobody will be told about problems. Add Telegram, "
                                             "WhatsApp or email in Settings.", "since": None})
-        st["ready_24h"] = self.store.ready_share(time.time() - 86400)
+        if now - self.ready_cache_t > 60:             # a database query: once a minute is plenty
+            wall = time.time()
+            self.ready_cache = (self.store.ready_share(wall - 86400), self.store.ready_share(wall - 7 * 86400))
+            self.ready_cache_t = now
+        st["ready_24h"], st["ready_7d"] = self.ready_cache
+        st["sys"] = self.probe.quick(self.children)
+        st["dashboard"] = self.web_ctl.info() if self.web_ctl else None
         return st
+
+    def diagnostics_text(self):
+        """One text file with everything needed to find out why something is wrong."""
+        st = self.state()
+        det = self.probe.details(self.children, st)
+        lines = ["AED Monitor diagnostics", "=" * 60,
+                 "Created: " + time.strftime("%Y-%m-%d %H:%M:%S"), "Version: " + VERSION,
+                 "Site: %(name)s %(location)s" % self.cfg["site"],
+                 "Status: %s - %s (%s)" % (st["title"], st["detail"], st["level"]),
+                 "Monitor running for: %s" % fmt_dur(st["uptime"]), "", "HEALTH CHECKS"]
+        lines += ["  [%s] %s: %s" % (c["level"].upper(), c["name"], c["text"]) for c in det.get("checks", [])]
+        for k in ("now", "disk", "throttled", "wifi", "addresses", "tailscale", "services", "ntp_synced", "software"):
+            lines += ["", k.upper(), json.dumps(det.get(k), indent=1, default=str)]
+        lines += ["", "NOTICES"] + ["  %s: %s" % (n["title"], n["detail"]) for n in st["notices"]]
+        lines += ["", "RECENT ALERT RESULTS"] + [
+            "  %s %s %s %s %s" % (time.strftime("%m-%d %H:%M:%S", time.localtime(r["ts"])), r["channel"],
+                                   "ok" if r["ok"] else "FAILED", r["kind"], r["error"]) for r in st["alerts"]["results"]]
+        lines += ["", "SETTINGS (secrets hidden)", json.dumps(masked(self.cfg), indent=1)]
+        lines += ["", "LAST 60 EVENTS"] + ["  %s [%s] %s" % (time.strftime("%m-%d %H:%M:%S", time.localtime(e["ts"])),
+                                                           e["level"], e["message"]) for e in self.store.events(60)]
+        try:
+            with open(os.path.join(self.data_dir, "aedmon.log"), errors="replace") as f:
+                lines += ["", "LAST 120 LOG LINES"] + [l.rstrip() for l in f.readlines()[-120:]]
+        except OSError:
+            pass
+        return "\n".join(lines) + "\n"
 
 
 # --------------------------------------------------------------------------
@@ -1930,7 +2304,7 @@ def make_handler(mon):
                 except ValueError:
                     return default
             if p == "/":
-                self._send(200, "text/html; charset=utf-8", PAGE.encode(), {
+                self._send(200, "text/html; charset=utf-8", load_page().encode(), {
                     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; "
                     "style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'"})
             elif p == "/api/update/info":
@@ -1943,7 +2317,19 @@ def make_handler(mon):
                 since = time.time() - num("hours", 24, 1, 24 * 31) * 3600
                 self._json({"since": since, "minutes": mon.store.minutes(since)})
             elif p == "/api/events":
-                self._json(mon.store.events(int(num("limit", 100, 1, 2000))))
+                self._json(mon.store.events(int(num("limit", 100, 1, 2000)), int(num("offset", 0, 0, 100000)),
+                                            qs.get("level", [""])[0], qs.get("q", [""])[0][:60]))
+            elif p == "/api/meta":
+                self._json({"version": VERSION, "status": {k: list(v) for k, v in STATUS.items()},
+                            "ranges": RANGES, "defaults": DEFAULT_CONFIG})
+            elif p == "/api/system":
+                self._json(mon.probe.details(mon.children, mon.state()))
+            elif p == "/api/trends":
+                self._json(mon.store.trends(num("hours", 24, 1, 24 * 90)))
+            elif p == "/api/diagnostics":
+                self._send(200, "text/plain; charset=utf-8", mon.diagnostics_text().encode(),
+                           {"Content-Disposition": 'attachment; filename="aed_diagnostics_%s.txt"'
+                            % time.strftime("%Y%m%d-%H%M%S")})
             elif p == "/api/snapshots":
                 self._json(mon.snapshots())
             elif p.startswith("/snapshots/"):
@@ -2046,6 +2432,23 @@ def make_handler(mon):
             elif p == "/api/rebase":
                 mon.rebase_view()
                 self._json({"ok": True})
+            elif p == "/api/restart":
+                mon.store.event("info", "RESTART", "Monitor restarted from the dashboard")
+                self._json({"ok": True, "message": "Restarting the monitor..."})
+                mon.restart(delay=1.0)
+            elif p == "/api/dashboard/off":
+                if not mon.web_ctl:
+                    return self._json({"ok": False, "error": "The dashboard is set to be always on "
+                                       "(Settings > Dashboard & storage)."})
+                mon.web_ctl.send("off")
+                self._json({"ok": True, "message": "Dashboard switching off..."})
+            elif p == "/api/dashboard/keep":
+                if not mon.web_ctl:
+                    return self._json({"ok": False, "error": "The dashboard is always on."})
+                minutes = body.get("minutes")
+                mon.web_ctl.send("always" if minutes == "always" else "on",
+                                 int(minutes) if str(minutes).isdigit() else 60)
+                self._json({"ok": True, "message": "Dashboard kept on."})
             elif p == "/api/test-alert":
                 ch = mon.alerter.channels()
                 if not ch:
@@ -2064,352 +2467,18 @@ def make_handler(mon):
 # --------------------------------------------------------------------------
 # Dashboard page
 # --------------------------------------------------------------------------
-PAGE = r"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AED Monitor</title>
-<style>
-:root{--bg:#0f1216;--panel:#171b21;--panel2:#1e232b;--line:#2a3039;--text:#e8ebef;--muted:#8d96a3;
---ok:#16a34a;--warning:#d97706;--critical:#dc2626;--info:#2563eb;--accent:#3b82f6;--radius:14px}
-@media (prefers-color-scheme:light){:root{--bg:#f4f6f9;--panel:#fff;--panel2:#f0f2f5;--line:#dde2e8;
---text:#14181d;--muted:#5f6b7a}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;white-space:nowrap}
-.brand svg{width:26px;height:26px}
-.site{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.spacer{flex:1}
-.conn{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}
-.conn i{width:9px;height:9px;border-radius:50%;background:var(--ok)}
-.conn.off i{background:var(--critical)}
-nav{display:flex;gap:4px;padding:10px 20px 0;max-width:1400px;margin:0 auto;overflow-x:auto}
-nav button{background:none;border:0;color:var(--muted);font:inherit;font-weight:600;padding:9px 14px;border-radius:9px;cursor:pointer;white-space:nowrap}
-nav button.on{background:var(--panel2);color:var(--text)}
-main{max-width:1400px;margin:0 auto;padding:14px 20px 40px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
-.card h3{margin:0 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-.hero{display:flex;align-items:center;gap:22px;padding:22px;border-left:6px solid var(--lvl,var(--info))}
-.lamp{width:74px;height:74px;border-radius:50%;flex:none;background:var(--lvl,var(--info));box-shadow:0 0 0 8px color-mix(in srgb,var(--lvl,var(--info)) 22%,transparent)}
-.hero.critical .lamp{animation:pulse 1.2s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 18px color-mix(in srgb,var(--lvl) 5%,transparent)}}
-.htitle{font-size:32px;font-weight:800;line-height:1.1}
-.hdetail{font-size:16px;margin-top:4px}
-.hsub{color:var(--muted);font-size:13px;margin-top:6px}
-.pending{margin-left:auto;text-align:right;font-size:13px;color:var(--muted)}
-.ok{--lvl:var(--ok)}.warning{--lvl:var(--warning)}.critical{--lvl:var(--critical)}.info{--lvl:var(--info)}
-.notices{display:grid;gap:8px;margin-top:12px}
-.notice{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;border-radius:11px;border:1px solid var(--lvl);background:color-mix(in srgb,var(--lvl) 10%,var(--panel))}
-.notice b{display:block}
-.notice .x{margin-left:auto}
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
-.metric{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.metric b{display:block;font-size:20px;margin-top:2px}
-.metric span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
-@media (max-width:980px){.grid{grid-template-columns:1fr}.hero{flex-wrap:wrap}.pending{margin-left:0;text-align:left}}
-@media (max-width:560px){.site{display:none}.htitle{font-size:26px}}
-.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
-.toolbar h3{margin:0;flex:1}
-.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 13px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
-.btn:hover{border-color:var(--accent)}
-.btn:disabled{opacity:.5;cursor:default}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.active{background:var(--warning);border-color:var(--warning);color:#fff}
-.video{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
-.video img{width:100%;height:100%;object-fit:contain;display:block}
-.video canvas{position:absolute;inset:0;width:100%;height:100%}
-.video.edit canvas{cursor:crosshair;touch-action:none}
-.video .msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ccc;font-size:15px}
-.boxbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding:10px;border:1px dashed var(--warning);border-radius:10px}
-.boxbar .btn{padding:6px 10px;min-width:38px;justify-content:center}
-.boxbar .grp{display:flex;gap:4px;align-items:center;margin-right:8px}
-.boxbar .grp span{font-size:12px;color:var(--muted);margin-right:2px}
-.boxbar .end{margin-left:auto;display:flex;gap:6px}
-.hint{font-size:13px;color:var(--muted);margin-top:8px;min-height:20px}
-.strip,.day{width:100%;display:block;border-radius:8px;background:var(--panel2)}
-.strip{height:34px}.day{height:56px}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
-.events{list-style:none;margin:0;padding:0}
-.events li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
-.events li:last-child{border:0}
-.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--lvl)}
-.events .t{color:var(--muted);font-size:12px}
-.tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:700;color:#fff;background:var(--lvl)}
-.snaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
-.snaps a{color:var(--text);text-decoration:none;font-size:13px}
-.snaps img{width:100%;border-radius:9px;display:block;margin-bottom:4px;aspect-ratio:4/3;object-fit:cover;background:#000}
-.settings{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
-@media (max-width:400px){.settings{grid-template-columns:1fr}}
-.field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0}
-.field label{font-size:14px}
-.field small{display:block;color:var(--muted);font-size:12px}
-.field input[type=text],.field input[type=number],.field input[type=password],.field select{width:170px;max-width:50vw;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:14px}
-.field input[type=checkbox]{width:20px;height:20px}
-.savebar{position:sticky;bottom:0;display:flex;gap:10px;justify-content:flex-end;padding:14px 0;background:linear-gradient(transparent,var(--bg) 35%)}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:11px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:9;max-width:90vw}
-#toast.show{opacity:1}
-.hidden{display:none!important}
-.muted{color:var(--muted)}
-</style></head><body>
-<header>
- <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/><path d="M3.5 12h5l1.5-3 3 6 1.5-3h6"/></svg>AED Monitor</div>
- <div class="site" id="site"></div><div class="spacer"></div>
- <div class="conn" id="conn"><i></i><span>Live</span></div>
-</header>
-<nav id="tabs"><button data-t="overview" class="on">Overview</button><button data-t="events">Events</button><button data-t="snaps">Snapshots</button><button data-t="settings">Settings</button></nav>
-<main>
-<section id="t-overview">
- <div class="card hero info" id="hero"><div class="lamp"></div>
-  <div><div class="htitle" id="htitle">Connecting...</div><div class="hdetail" id="hdetail"></div><div class="hsub" id="hsub"></div></div>
-  <div class="pending" id="pending"></div></div>
- <div class="notices" id="notices"></div>
- <div class="metrics">
-  <div class="metric"><span>Last flash</span><b id="m-last">-</b></div>
-  <div class="metric"><span>Flash period</span><b id="m-period">-</b></div>
-  <div class="metric"><span>Flashes / min</span><b id="m-fpm">-</b></div>
-  <div class="metric"><span>Ready (24 h)</span><b id="m-ready">-</b></div>
-  <div class="metric"><span>Camera</span><b id="m-cam">-</b></div>
-  <div class="metric"><span>Sound</span><b id="m-audio">-</b></div>
-  <div class="metric"><span>Alerts</span><b id="m-alerts">-</b></div>
-  <div class="metric"><span>Pi health</span><b id="m-sys">-</b></div>
- </div>
- <div class="grid">
-  <div class="card">
-   <div class="toolbar"><h3>Live camera</h3>
-    <button class="btn" id="b-find">Auto-find light</button>
-    <button class="btn" id="b-zoom">Zoom in</button>
-    <button class="btn" id="b-edit">Adjust box</button>
-    <button class="btn" id="b-live">Show live camera</button>
-    <a class="btn" href="/snapshot.jpg">Save photo</a></div>
-   <div class="video" id="video"><img id="stream" alt="" style="visibility:hidden"><canvas id="ov"></canvas><div class="msg" id="vmsg">No picture from camera</div><div class="msg" id="vpaused" style="display:flex">Live camera is off to save power.<br>Press Show live camera.</div></div>
-   <div class="boxbar hidden" id="boxbar">
-    <div class="grp"><span>Move</span><button class="btn" data-k="ArrowLeft" title="Left">&larr;</button><button class="btn" data-k="ArrowUp" title="Up">&uarr;</button><button class="btn" data-k="ArrowDown" title="Down">&darr;</button><button class="btn" data-k="ArrowRight" title="Right">&rarr;</button></div>
-    <div class="grp"><span>Width</span><button class="btn" data-k="w-">&minus;</button><button class="btn" data-k="w+">+</button></div>
-    <div class="grp"><span>Height</span><button class="btn" data-k="h-">&minus;</button><button class="btn" data-k="h+">+</button></div>
-    <div class="end"><button class="btn" id="b-cancel">Cancel</button><button class="btn primary" id="b-savebox">Save box</button></div>
-   </div>
-   <div class="hint" id="hint"></div>
-   <h3 style="margin-top:14px">Status light, last 60 seconds</h3>
-   <canvas class="strip" id="strip"></canvas>
-   <div class="axis"><span>60 s ago</span><span>now</span></div>
-   <div class="legend"><span><i style="background:#22c55e"></i>Green flash</span><span><i style="background:#ef4444"></i>Red flash</span><span><i style="background:#a855f7"></i>Flash, colour unclear</span><span><i style="background:#86efac"></i>Green on</span><span><i style="background:#fca5a5"></i>Red on</span><span><i style="background:#3a414c"></i>Off</span></div>
-  </div>
-  <div class="card">
-   <h3>Last 24 hours</h3>
-   <canvas class="day" id="day"></canvas>
-   <div class="axis" id="dayaxis"></div>
-   <div class="legend"><span><i style="background:var(--ok)"></i>Ready</span><span><i style="background:var(--warning)"></i>Warning</span><span><i style="background:var(--critical)"></i>Problem</span><span><i style="background:var(--info)"></i>Setup</span></div>
-   <h3 style="margin-top:18px">Recent events</h3>
-   <ul class="events" id="recent"></ul>
-  </div>
- </div>
-</section>
-<section id="t-events" class="hidden"><div class="card"><div class="toolbar"><h3>Event log</h3><button class="btn" id="b-csv">Download CSV</button></div>
- <div class="tablewrap"><table><thead><tr><th>Time</th><th>Status</th><th>Details</th><th>Photo</th></tr></thead><tbody id="evbody"></tbody></table></div></div></section>
-<section id="t-snaps" class="hidden"><div class="card"><h3>Snapshots (taken on every status change)</h3><div class="snaps" id="snaps"></div></div></section>
-<section id="t-settings" class="hidden">
- <div class="card" style="margin-bottom:14px"><div class="toolbar"><h3>Software</h3>
-  <button class="btn" id="b-ucheck">Check for updates</button>
-  <button class="btn primary hidden" id="b-uapply">Update now</button>
-  <button class="btn hidden" id="b-uundo">Undo last update</button></div>
-  <div id="u-info" class="muted"></div><ul class="events" id="u-changes"></ul></div>
- <div class="settings" id="settings"></div>
- <div class="savebar"><button class="btn" id="b-test">Send test alert</button><button class="btn primary" id="b-save">Save settings</button></div></section>
-</main>
-<div id="toast"></div>
-<script>
-const $=id=>document.getElementById(id);
-const CV={ok:'#16a34a',warning:'#d97706',critical:'#dc2626',info:'#2563eb'};
-const SL={READY:'ok',IRREGULAR:'warning',UNCLEAR:'warning',OVEREXPOSED:'warning',NO_ROI:'warning',DARK:'critical',ATTENTION:'critical',SERVICE:'critical',IN_USE:'critical',BEEPING:'critical',CAMERA_ERROR:'critical',STARTING:'info',FINDING:'info'};
-const CN={G:'green',R:'red',U:'unclear'};
-let S=null, CFG=null, edit=null, act=null, tab='overview';
-const dur=s=>{s=Math.round(s);if(s<60)return s+' s';if(s<3600)return Math.floor(s/60)+' min';if(s<86400)return Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min';return Math.floor(s/86400)+' d '+Math.floor(s%86400/3600)+' h'};
-const tm=t=>new Date(t*1000).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3500)}
-async function api(p,body){const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-AED':'1'},body:JSON.stringify(body)};
- const r=await fetch(p,o);if(!r.ok&&r.status!==400)throw new Error(r.status);return r.json()}
+PAGE_FILE = os.path.join(HERE, "dashboard.html")
 
-// tabs
-$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;
- document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
- document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hidden',s.id!=='t-'+tab));
- if(tab==='events')loadEvents(); if(tab==='snaps')loadSnaps(); if(tab==='settings')loadSettings();};
 
-// live state
-async function poll(){
- try{S=await api('/api/state');$('conn').classList.remove('off');$('conn').lastChild.textContent=S.demo?'Live (demo)':'Live';render();}
- catch(e){$('conn').classList.add('off');$('conn').lastChild.textContent='Offline - check the Pi';
-  $('hero').className='card hero critical';$('htitle').textContent='Dashboard offline';$('hdetail').textContent='Cannot reach the monitor. It may be switched off or the network is down.';}
- setTimeout(poll,document.hidden?15000:2000);}
-function render(){
- $('site').textContent=S.site.name+(S.site.location?' · '+S.site.location:'');
- $('hero').className='card hero '+S.level;
- $('htitle').textContent=S.title;$('hdetail').textContent=S.detail;
- $('hsub').textContent='Since '+tm(S.since)+' ('+dur(S.for)+')';
- $('pending').innerHTML=S.pending?'Changing to <b>'+esc(S.pending.title)+'</b><br>for '+S.pending.for+' s, confirming...':'';
- document.title=(S.level==='critical'?'⚠ ':'')+S.title+' - AED Monitor';
- $('notices').innerHTML=S.notices.map(n=>'<div class="notice '+esc(n.level)+'"><div><b>'+esc(n.title)+'</b>'+esc(n.detail)+'</div>'+
-   (n.key==='view'?'<button class="btn x" data-rebase>View is fine</button>':'')+(n.key==='noalert'?'<button class="btn x" data-go="settings">Set up</button>':'')+'</div>').join('');
- $('m-last').textContent=S.last_flash?CN[S.last_flash.colour]+', '+dur(S.last_flash.ago)+' ago':'none yet';
- $('m-period').textContent=S.period?S.period+' s':'-';
- $('m-fpm').textContent=S.flashes_min.G+' green · '+S.flashes_min.R+' red';
- $('b-zoom').textContent=S.zoomed?'Zoom out':'Zoom in';
- $('m-ready').textContent=S.ready_24h==null?'-':Math.round(S.ready_24h*100)+'%';
- $('m-cam').textContent=S.frame_age==null||S.frame_age>15?'No picture':S.fps+' fps';
- $('m-audio').textContent=S.audio.enabled?S.audio.beeps+' beeps (2 min)':'Off';
- $('m-alerts').textContent=S.alerts.channels.length?S.alerts.channels.join(', '):'Not set';
- const sy=S.system||{},parts=[];if(sy.temp!=null)parts.push(sy.temp+'°C');if(sy.disk_free_mb!=null)parts.push((sy.disk_free_mb/1024).toFixed(1)+' GB free');
- $('m-sys').textContent=parts.join(' · ')||'-';
- $('vmsg').style.display=live&&(S.frame_age==null||S.frame_age>15)?'flex':'none';
- if(!edit){$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':
-   (S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find.'));}
- $('b-find').disabled=!!S.finding||!!edit;
- drawOverlay();drawStrip();}
-$('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.');}
- if(e.target.dataset.go)document.querySelector('nav button[data-t='+e.target.dataset.go+']').click();};
-
-// video
-// the live picture costs the Pi CPU: only on request, off after 2 min or when the tab is hidden
-let live=false,liveTimer=null;
-function liveOn(){live=true;clearTimeout(liveTimer);liveTimer=setTimeout(()=>edit?liveOn():liveOff(),120000);
- $('stream').src='/stream.mjpg?'+Date.now();$('stream').style.visibility='visible';$('vpaused').style.display='none';$('b-live').textContent='Hide live camera';}
-function liveOff(){live=false;clearTimeout(liveTimer);$('stream').removeAttribute('src');$('stream').style.visibility='hidden';
- $('vpaused').style.display='flex';$('vmsg').style.display='none';$('b-live').textContent='Show live camera';}
-$('b-live').onclick=()=>live?liveOff():liveOn();
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&live)liveOff();});
-$('stream').onerror=()=>{if(live)setTimeout(()=>{if(live)$('stream').src='/stream.mjpg?'+Date.now()},3000);};
-$('stream').onload=()=>drawOverlay();
-function imgRect(){const v=$('video'),img=$('stream');const W=v.clientWidth,H=v.clientHeight;
- const iw=img.naturalWidth||4,ih=img.naturalHeight||3;const s=Math.min(W/iw,H/ih);
- return {x:(W-iw*s)/2,y:(H-ih*s)/2,w:iw*s,h:ih*s};}
-
-// box overlay + editor: drag inside = move, drag a corner = resize, drag outside = new box
-const HS=12;
-function boxPx(roi){const r=imgRect();return {x:r.x+roi[0]*r.w,y:r.y+roi[1]*r.h,w:roi[2]*r.w,h:roi[3]*r.h};}
-function drawOverlay(){const c=$('ov'),v=$('video');const dpr=devicePixelRatio||1;
- c.width=v.clientWidth*dpr;c.height=v.clientHeight*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
- const roi=edit||(S&&S.roi);if(!roi)return;const b=boxPx(roi),W=v.clientWidth,H=v.clientHeight;
- const col=edit?'#facc15':(S?CV[S.level]:'#3b82f6');
- g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,0,W,b.y);g.fillRect(0,b.y+b.h,W,H-b.y-b.h);g.fillRect(0,b.y,b.x,b.h);g.fillRect(b.x+b.w,b.y,W-b.x-b.w,b.h);
- g.strokeStyle=col;g.lineWidth=2.5;g.strokeRect(b.x,b.y,b.w,b.h);
- if(edit){g.fillStyle=col;for(const[px,py]of[[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]])g.fillRect(px-HS/2,py-HS/2,HS,HS);}
- const lab=edit?'Adjusting':(S&&S.light?({G:'GREEN FLASH',R:'RED FLASH',U:'FLASH',g:'GREEN ON',r:'RED ON',D:'OFF',W:'WASHED OUT'}[S.light.kind]):'');
- if(lab){g.font='600 12px system-ui';const tw=g.measureText(lab).width+10;const ly=b.y>22?b.y-20:b.y+b.h+2;g.fillStyle=col;g.fillRect(b.x,ly,tw,18);g.fillStyle=edit?'#000':'#fff';g.fillText(lab,b.x+5,ly+13);}}
-function pos(e){const r=imgRect(),b=$('ov').getBoundingClientRect();
- return [Math.min(Math.max((e.clientX-b.left-r.x)/r.w,0),1),Math.min(Math.max((e.clientY-b.top-r.y)/r.h,0),1)];}
-function fix(r){let[x,y,w,h]=r;w=Math.min(Math.max(w,0.01),1);h=Math.min(Math.max(h,0.01),1);x=Math.min(Math.max(x,0),1-w);y=Math.min(Math.max(y,0),1-h);return[x,y,w,h];}
-function startEdit(){edit=(S&&S.roi)?S.roi.slice():[0.42,0.4,0.16,0.2];$('video').classList.add('edit');$('boxbar').classList.remove('hidden');
- $('b-edit').classList.add('active');$('hint').textContent='Drag the box to move it, drag a corner to resize, or drag anywhere else to draw a new box. Arrow keys move it (Shift + arrows resize). Enter saves, Esc cancels.';drawOverlay();}
-function endEdit(){edit=null;act=null;$('video').classList.remove('edit');$('boxbar').classList.add('hidden');$('b-edit').classList.remove('active');drawOverlay();}
-async function saveBox(){if(!edit)return;const r=await api('/api/roi',{roi:edit});if(r.ok){endEdit();toast('Box saved. Watching the new area.');}else toast(r.error||'Could not save the box.');}
-$('b-edit').onclick=()=>{if(!edit&&!live)liveOn();edit?endEdit():startEdit();};
-$('b-cancel').onclick=endEdit;$('b-savebox').onclick=saveBox;
-function nudge(k,big){if(!edit)return;const s=big?0.02:0.005;let[x,y,w,h]=edit;
- if(k==='ArrowLeft')x-=s;else if(k==='ArrowRight')x+=s;else if(k==='ArrowUp')y-=s;else if(k==='ArrowDown')y+=s;
- else if(k==='w+'){x-=s/2;w+=s}else if(k==='w-'){x+=s/2;w-=s}else if(k==='h+'){y-=s/2;h+=s}else if(k==='h-'){y+=s/2;h-=s}
- edit=fix([x,y,w,h]);drawOverlay();}
-$('boxbar').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)nudge(k,e.shiftKey);};
-document.addEventListener('keydown',e=>{if(!edit||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
- const map={ArrowLeft:'w-',ArrowRight:'w+',ArrowUp:'h+',ArrowDown:'h-'};
- if(e.key in map){e.preventDefault();nudge(e.shiftKey?map[e.key]:e.key,false);}
- else if(e.key==='Enter'){e.preventDefault();saveBox();}else if(e.key==='Escape')endEdit();});
-$('ov').onpointerdown=e=>{if(!edit)return;e.preventDefault();$('ov').setPointerCapture(e.pointerId);
- const p=pos(e),b=boxPx(edit),bb=$('ov').getBoundingClientRect(),mx=e.clientX-bb.left,my=e.clientY-bb.top;
- const corners={nw:[b.x,b.y],ne:[b.x+b.w,b.y],sw:[b.x,b.y+b.h],se:[b.x+b.w,b.y+b.h]};
- for(const k in corners){if(Math.abs(mx-corners[k][0])<=HS&&Math.abs(my-corners[k][1])<=HS){act={mode:'resize',k,r0:edit.slice()};return;}}
- if(mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h){act={mode:'move',p0:p,r0:edit.slice()};return;}
- act={mode:'new',p0:p};edit=[p[0],p[1],0.01,0.01];drawOverlay();};
-$('ov').onpointermove=e=>{if(!act)return;const p=pos(e);
- if(act.mode==='move'){const r=act.r0;edit=fix([r[0]+p[0]-act.p0[0],r[1]+p[1]-act.p0[1],r[2],r[3]]);}
- else{let ax,ay;if(act.mode==='new'){[ax,ay]=act.p0;}else{const r=act.r0;ax=act.k.includes('w')?r[0]+r[2]:r[0];ay=act.k.includes('n')?r[1]+r[3]:r[1];}
-  edit=fix([Math.min(ax,p[0]),Math.min(ay,p[1]),Math.abs(p[0]-ax),Math.abs(p[1]-ay)]);}
- drawOverlay();};
-$('ov').onpointerup=()=>{act=null;};
-$('b-find').onclick=async()=>{if(!live)liveOn();const r=await api('/api/find',{});toast(r.ok?'Searching for the flashing light for about '+((CFG&&CFG.detection.find_seconds)||30)+' s. Keep the camera still.':r.error);};
-$('b-zoom').onclick=async()=>{const r=await api('/api/zoom',{in:!(S&&S.zoomed)});toast(r.ok?'Camera restarting with the new zoom...':r.error);};
-window.addEventListener('resize',()=>{drawOverlay();drawStrip();drawDay();});
-
-// charts
-function canvasCtx(c){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;const g=c.getContext('2d');g.scale(d,d);return g}
-function drawStrip(){if(!S)return;const c=$('strip'),g=canvasCtx(c),W=c.clientWidth,H=c.clientHeight;const n=S.live.length,w=W/n;
- const col={G:'#22c55e',R:'#ef4444',U:'#a855f7',g:'#86efac',r:'#fca5a5',D:'#3a414c',W:'#e5e7eb',N:'transparent'};
- for(let i=0;i<n;i++){g.fillStyle=col[S.live[i]];g.fillRect(i*w,4,Math.ceil(w),H-8);}}
-let DAY=null;
-async function loadDay(){try{DAY=await api('/api/history?hours=24');drawDay();}catch(e){} setTimeout(loadDay,60000);}
-function drawDay(){if(!DAY)return;const c=$('day'),g=canvasCtx(c),W=c.clientWidth,H=c.clientHeight;
- const t1=Date.now()/1000,t0=t1-86400,x=t=>(t-t0)/86400*W;
- for(const m of DAY.minutes){g.fillStyle=CV[SL[m[1]]||'info'];g.fillRect(x(m[0]),6,Math.max(W/1440,1)+0.5,H-12);}
- const ax=[];for(let i=0;i<=4;i++){const d=new Date((t0+i*21600)*1000);ax.push('<span>'+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</span>')}
- $('dayaxis').innerHTML=ax.join('');}
-async function loadRecent(){try{const ev=await api('/api/events?limit=8');
- $('recent').innerHTML=ev.map(e=>'<li class="'+esc(e.level)+'"><span class="dot"></span><div><div>'+esc(e.message)+'</div><div class="t">'+tm(e.ts)+'</div></div></li>').join('')||'<li class="muted">No events yet</li>';}catch(e){}
- setTimeout(loadRecent,10000);}
-
-// events + snapshots
-let EV=[];
-async function loadEvents(){EV=await api('/api/events?limit=1000');
- $('evbody').innerHTML=EV.map(e=>'<tr class="'+esc(e.level)+'"><td>'+tm(e.ts)+'</td><td><span class="badge">'+esc(e.status)+'</span></td><td>'+esc(e.message)+'</td><td>'+(e.snapshot?'<a href="/snapshots/'+encodeURIComponent(e.snapshot)+'" target="_blank" rel="noopener">view</a>':'')+'</td></tr>').join('');}
-const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
-$('b-csv').onclick=()=>{const rows=[['time','level','status','message','snapshot']].concat(EV.map(e=>[new Date(e.ts*1000).toISOString(),e.level,e.status,e.message,e.snapshot]));
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download='aed_events.csv';a.click();};
-async function loadSnaps(){const s=await api('/api/snapshots');
- $('snaps').innerHTML=s.map(n=>{const m=n.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)_(\w+)/);const lab=m?m[3]+'/'+m[2]+' '+m[4]+':'+m[5]+' · '+m[7]:n;const u='/snapshots/'+encodeURIComponent(n);
-  return '<a href="'+u+'" target="_blank" rel="noopener"><img loading="lazy" src="'+u+'">'+esc(lab)+'</a>'}).join('')||'<p class="muted">No snapshots yet.</p>';}
-
-// settings
-const F=[
- ['Site',[['site.name','Name','text','Shown in alerts'],['site.location','Location','text','e.g. Reception, 1st floor']]],
- ['Camera',[['camera.format','Picture format','sel',null,['yuv','mjpeg']],['camera.fps','Frames per second','num','25 catches the 50 ms flash. Lower only if the Pi is too slow'],['camera.ev','Exposure (EV)','num','Lower = darker. -1 to -2 keeps the flash colour readable'],['camera.shutter','Shutter (µs)','num','0 = automatic'],['camera.flip','Rotate picture 180°','bool'],['camera.width','Width (px)','num','multiple of 64'],['camera.height','Height (px)','num'],['camera.quality','Live view JPEG quality','num','30-95']]],
- ['Detection',[['detection.flash_timeout','Detection window (s)','num','Defibtech flashes every ~5 s; 30 s = 6 flashes'],['detection.confirm_seconds','Confirm time (s)','num','Status must hold this long before it changes'],['detection.flash_delta','Flash brightness jump','num','8-200. Lower = more sensitive'],['detection.min_sat','Colour strength (0-1)','num','0.5 = measured on a real DDU-100'],['detection.min_bright','Min brightness of a lit LED','num','0-255, measured 170+'],['detection.min_frac','Share of box that lights','num','0.005-0.9'],['detection.steady_seconds','Steady after (s)','num','Light on this long = steady'],['detection.period_min','Normal period from (s)','num'],['detection.period_max','Normal period to (s)','num'],['detection.find_seconds','Auto-find time (s)','num'],['detection.auto_refind','Search again if light is lost','bool','Finds the light if the AED or camera moved'],['detection.refind_after','Search after (s)','num']]],
- ['Sound (USB microphone)',[['audio.enabled','Listen for beeps','bool'],['audio.device','ALSA device','text','e.g. plughw:1,0 (see: arecord -l)'],['audio.freq_min','Lowest tone (Hz)','num'],['audio.freq_max','Highest tone (Hz)','num','max 3900'],['audio.min_rms','Min loudness','num'],['audio.tone_ratio','Tone purity (0-1)','num'],['audio.beeps_for_alert','Beeps in 2 min = alert','num']]],
- ['Alert rules',[['alerts.min_level','Alert from level','sel',null,['warning','critical']],['alerts.repeat_hours','Repeat every (hours)','num','0 = no reminders'],['alerts.send_recovery','Send "back to ready"','bool'],['alerts.heartbeat_hour','Daily "still running" hour','num','0-23, -1 = off. If it stops arriving, check the Pi.'],['alerts.max_per_hour','Max alerts per hour','num','Flood protection'],['alerts.ping_url','Dead-man\'s switch URL','text','e.g. healthchecks.io ping URL, called every 5 min']]],
- ['Telegram',[['alerts.telegram.enabled','Enabled','bool'],['alerts.telegram.token','Bot token','secret'],['alerts.telegram.chat_id','Chat ID','text']]],
- ['WhatsApp (CallMeBot)',[['alerts.whatsapp.enabled','Enabled','bool'],['alerts.whatsapp.phone','Phone (+91...)','text'],['alerts.whatsapp.apikey','API key','secret']]],
- ['Email',[['alerts.email.enabled','Enabled','bool'],['alerts.email.host','SMTP server','text','e.g. smtp.gmail.com'],['alerts.email.port','Port','num'],['alerts.email.tls','Use TLS','bool'],['alerts.email.user','Username','text'],['alerts.email.password','Password','secret','Gmail: use an app password'],['alerts.email.sender','From','text'],['alerts.email.to','To','text','Comma-separated']]],
- ['Webhook',[['alerts.webhook.enabled','Enabled','bool'],['alerts.webhook.url','URL','text','JSON POST on every alert']]],
- ['Dashboard & storage',[['web.password','Dashboard password','secret','Any user name works. Keep it safe.'],['web.on_demand','Dashboard only when I ask (needs a restart)','bool','On: it is off until you run  python3 aedmon.py --dashboard  on the Pi. Saves power.'],['storage.retention_days','Keep history (days)','num'],['storage.max_snapshots','Max snapshots','num']]],
-];
-const get=(o,p)=>p.split('.').reduce((a,k)=>a&&a[k],o);
-function setp(o,p,v){const k=p.split('.');let a=o;k.slice(0,-1).forEach(x=>a=a[x]=a[x]||{});a[k.at(-1)]=v;}
-async function loadUpd(){try{const i=await api('/api/update/info');
- if(!i.available){$('u-info').textContent='Version '+i.version+'. Updates not set up: '+i.reason;$('b-ucheck').disabled=true;return;}
- $('u-info').textContent='Version '+i.version+' · '+i.commit+' · '+i.subject+' ('+i.date+')';$('b-uundo').classList.toggle('hidden',!i.undo);}catch(e){}}
-$('b-ucheck').onclick=async()=>{$('b-ucheck').disabled=true;$('u-changes').innerHTML='<li class="muted">Checking GitHub...</li>';
- const r=await api('/api/update/check',{});$('b-ucheck').disabled=false;
- if(!r.ok){$('u-changes').innerHTML='<li>'+esc(r.error)+'</li>';return;}
- if(!r.behind){$('u-changes').innerHTML='<li class="ok"><span class="dot"></span>You have the newest version.</li>';$('b-uapply').classList.add('hidden');return;}
- $('u-changes').innerHTML='<li class="info"><span class="dot"></span><b>'+r.behind+' new change(s):</b></li>'+r.changes.map(c=>'<li class="info"><span class="dot"></span>'+esc(c)+'</li>').join('')+
-  (r.local_changes.length?'<li class="warning"><span class="dot"></span>Files were edited on the Pi and would be overwritten: '+esc(r.local_changes.join(', '))+'</li>':'');
- $('b-uapply').classList.remove('hidden');};
-async function doUpd(path,question){if(!confirm(question))return;const r=await api(path,{});toast(r.ok?r.message:r.error);
- if(r.restart){$('u-changes').innerHTML='<li class="info"><span class="dot"></span>Restarting with the new version. This page reloads in 30 seconds...</li>';setTimeout(()=>location.reload(),30000);}}
-$('b-uapply').onclick=()=>doUpd('/api/update/apply','Install the new version now? The monitor restarts (about 30 s).');
-$('b-uundo').onclick=()=>doUpd('/api/update/undo','Go back to the version before the last update?');
-async function loadSettings(){loadUpd();CFG=await api('/api/config');
- $('settings').innerHTML=F.map(([title,fields])=>'<div class="card"><h3>'+title+'</h3>'+fields.map(([p,l,t,h,opts])=>{
-  const v=get(CFG,p);let inp;
-  if(t==='bool')inp='<input type="checkbox" data-p="'+p+'" data-t="bool"'+(v?' checked':'')+'>';
-  else if(t==='sel')inp='<select data-p="'+p+'" data-t="text">'+opts.map(o=>'<option'+(o===v?' selected':'')+'>'+o+'</option>').join('')+'</select>';
-  else if(t==='secret')inp='<input type="password" autocomplete="new-password" data-p="'+p+'" data-t="secret" data-set="'+(v==='__set__'?1:0)+'" placeholder="'+(v==='__set__'?'saved - type to change':'')+'">';
-  else inp='<input type="'+(t==='num'?'number" step="any':'text')+'" data-p="'+p+'" data-t="'+t+'" value="'+esc(v)+'">';
-  return '<div class="field"><label>'+l+(h?'<small>'+esc(h)+'</small>':'')+'</label>'+inp+'</div>';}).join('')+'</div>').join('');}
-$('b-save').onclick=async()=>{const out={};document.querySelectorAll('[data-p]').forEach(el=>{let v;
-  if(el.dataset.t==='bool')v=el.checked;else if(el.dataset.t==='num')v=Number(el.value);
-  else if(el.dataset.t==='secret')v=el.value||(el.dataset.set==='1'?'__set__':'');else v=el.value;setp(out,el.dataset.p,v);});
- if(out.web&&out.web.password==='')return toast('The dashboard password cannot be empty.');
- const r=await api('/api/config',out);if(r.ok){CFG=r.config;toast('Settings saved.');loadSettings();}else toast('Could not save settings.');};
-$('b-test').onclick=async()=>{const r=await api('/api/test-alert',{});toast(r.ok?'Test alert queued for: '+r.channels.join(', '):r.error);};
-
-poll();loadDay();loadRecent();
-</script></body></html>"""
+def load_page():
+    """The dashboard is dashboard.html next to this file (read on every visit, so edits show at once)."""
+    try:
+        with open(PAGE_FILE, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ("<!doctype html><meta charset=utf-8><title>AED Monitor</title><body style='font:16px sans-serif;"
+                "padding:2em'><h2>dashboard.html is missing</h2><p>Install the update again:<br><code>cd ~/aed-monitor "
+                "&amp;&amp; git checkout dashboard.html</code></p>")
 
 
 # --------------------------------------------------------------------------
@@ -2495,6 +2564,7 @@ class WebControl:
         self.cmd_file = os.path.join(data_dir, "dashboard.json")
         self.state_file = os.path.join(data_dir, "dashboard.state")
         self.server, self.until, self.seen, self.error = None, None, None, ""
+        mon.web_ctl = self
         cmd = self.read()
         if cmd and cmd.get("mode") != "always":    # an old "N minutes" request from before a restart
             try:
@@ -2550,6 +2620,18 @@ class WebControl:
             self.close()
             self.until = None
             self.write_state(now)
+
+    def info(self):
+        """For the dashboard header: is the dashboard on a timer?"""
+        left = None if self.until is None else max(0, int((self.until - mono()) / 60 + 0.99))
+        return {"on_demand": True, "minutes_left": left}
+
+    def send(self, mode, minutes=0):
+        """The dashboard's own buttons (Keep on / Off): same as  python3 aedmon.py --dashboard ..."""
+        cmd = {"t": "%.3f-web" % time.time(), "mode": mode, "minutes": minutes}
+        with open(self.cmd_file + ".tmp", "w") as f:
+            json.dump(cmd, f)
+        os.replace(self.cmd_file + ".tmp", self.cmd_file)
 
     def write_state(self, now):
         left = None if self.until is None else max(0, int((self.until - now) / 60 + 0.99))

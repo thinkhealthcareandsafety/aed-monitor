@@ -34,6 +34,8 @@ Where a command runs:
 
 Open `http://aedpi:8080` in Chrome (any user name + the dashboard password). The live camera picture stays off until you press "Show live camera".
 
+Inside the dashboard: **Trends** (history charts), **System** (health checks, CPU, memory, Wi-Fi), **Download report** (one file for support) and **Keep on / Dashboard off** buttons in the header.
+
 ## 3. Monitor service (PI)
 
 | What | Command |
