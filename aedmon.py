@@ -25,8 +25,9 @@ inside the box, then the colour of the jump is read.
 One file, no OpenCV / numpy. Needs:  python3, python3-pil, rpicam-apps
 (and alsa-utils for the optional microphone).
 
-    python3 aedmon.py                     run (dashboard on port 8080)
+    python3 aedmon.py                     run (the dashboard is off until you ask for it)
     python3 aedmon.py --demo              simulated AED, no camera needed
+    python3 aedmon.py --dashboard         switch the dashboard on for 30 minutes (off, always, or N minutes)
     python3 aedmon.py --show-password     print the dashboard password
     python3 aedmon.py --update            install the newest version from GitHub
     python3 aedmon.py --rollback          go back to the version before the last update
@@ -69,7 +70,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.4.0"
+VERSION = "3.5.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -120,7 +121,8 @@ DEFAULT_CONFIG = {
                   "user": "", "password": "", "sender": "", "to": ""},
         "webhook": {"enabled": False, "url": ""},
     },
-    "web": {"host": "", "port": 8080, "password": ""},   # "" = all IPv4 + IPv6 addresses
+    "web": {"host": "", "port": 8080, "password": "",    # host "" = all IPv4 + IPv6 addresses
+            "on_demand": True},       # dashboard only after: python3 aedmon.py --dashboard
     "storage": {"retention_days": 90, "max_snapshots": 300},
 }
 RANGES = {
@@ -706,6 +708,7 @@ class Monitor:
         self.cam_restart = threading.Event()
         self.audio_restart = threading.Event()
         self.stream_lock = threading.Lock()
+        self.web_off = threading.Event()         # set while the dashboard is switched off
         self.stream_clients = 0
         self.children = {}
         self.cam_kicked, self.cam_kicks = 0.0, 0
@@ -1978,7 +1981,7 @@ def make_handler(mon):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 seen = -1
-                while True:
+                while not mon.web_off.is_set():
                     with mon.jpeg_cond:
                         mon.jpeg_cond.wait_for(lambda: mon.jpeg_id != seen, timeout=10)
                         if mon.jpeg_id == seen or not mon.jpeg:
@@ -2372,7 +2375,7 @@ const F=[
  ['WhatsApp (CallMeBot)',[['alerts.whatsapp.enabled','Enabled','bool'],['alerts.whatsapp.phone','Phone (+91...)','text'],['alerts.whatsapp.apikey','API key','secret']]],
  ['Email',[['alerts.email.enabled','Enabled','bool'],['alerts.email.host','SMTP server','text','e.g. smtp.gmail.com'],['alerts.email.port','Port','num'],['alerts.email.tls','Use TLS','bool'],['alerts.email.user','Username','text'],['alerts.email.password','Password','secret','Gmail: use an app password'],['alerts.email.sender','From','text'],['alerts.email.to','To','text','Comma-separated']]],
  ['Webhook',[['alerts.webhook.enabled','Enabled','bool'],['alerts.webhook.url','URL','text','JSON POST on every alert']]],
- ['Dashboard & storage',[['web.password','Dashboard password','secret','Any user name works. Keep it safe.'],['storage.retention_days','Keep history (days)','num'],['storage.max_snapshots','Max snapshots','num']]],
+ ['Dashboard & storage',[['web.password','Dashboard password','secret','Any user name works. Keep it safe.'],['web.on_demand','Dashboard only when I ask (needs a restart)','bool','On: it is off until you run  python3 aedmon.py --dashboard  on the Pi. Saves power.'],['storage.retention_days','Keep history (days)','num'],['storage.max_snapshots','Max snapshots','num']]],
 ];
 const get=(o,p)=>p.split('.').reduce((a,k)=>a&&a[k],o);
 function setp(o,p,v){const k=p.split('.');let a=o;k.slice(0,-1).forEach(x=>a=a[x]=a[x]||{});a[k.at(-1)]=v;}
@@ -2480,6 +2483,138 @@ def make_server(host, port, handler):
     return ThreadingHTTPServer((host, port), handler)
 
 
+class WebControl:
+    """The dashboard is a switch: off until `python3 aedmon.py --dashboard` asks for it.
+
+    The command writes data/dashboard.json; this class (called once a second) opens or
+    closes the web server accordingly and reports back in data/dashboard.state. Monitoring,
+    alerts and snapshots never depend on the dashboard."""
+
+    def __init__(self, mon, host, port, data_dir):
+        self.mon, self.host, self.port = mon, host, port
+        self.cmd_file = os.path.join(data_dir, "dashboard.json")
+        self.state_file = os.path.join(data_dir, "dashboard.state")
+        self.server, self.until, self.seen, self.error = None, None, None, ""
+        cmd = self.read()
+        if cmd and cmd.get("mode") != "always":    # an old "N minutes" request from before a restart
+            try:
+                os.remove(self.cmd_file)
+            except OSError:
+                pass
+        mon.web_off.set()
+
+    def read(self):
+        try:
+            with open(self.cmd_file) as f:
+                cmd = json.load(f)
+            return cmd if isinstance(cmd, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def open(self):
+        try:
+            server = make_server(self.host, self.port, make_handler(self.mon))
+        except OSError as e:
+            self.error = "Cannot open port %d (%s)" % (self.port, e.strerror)
+            log.error("dashboard: %s", self.error)
+            return False
+        server.daemon_threads = True
+        self.mon.web_off.clear()
+        threading.Thread(target=server.serve_forever, daemon=True, name="web").start()
+        self.server, self.error = server, ""
+        log.info("dashboard ON (port %d)", self.port)
+        return True
+
+    def close(self):
+        self.mon.web_off.set()               # open live views end themselves
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+            log.info("dashboard OFF")
+
+    def step(self, now):
+        cmd = self.read()
+        if cmd and cmd.get("t") != self.seen:
+            self.seen = cmd.get("t")
+            mode = cmd.get("mode")
+            if mode == "off":
+                self.close()
+                self.until = None
+            elif mode in ("on", "always"):
+                if self.server or self.open():
+                    minutes = min(max(int(cmd.get("minutes") or 30), 1), 24 * 60)
+                    self.until = None if mode == "always" else now + 60 * minutes
+            self.write_state(now)
+        elif self.server and self.until is not None and now >= self.until:
+            self.close()
+            self.until = None
+            self.write_state(now)
+
+    def write_state(self, now):
+        left = None if self.until is None else max(0, int((self.until - now) / 60 + 0.99))
+        state = {"t": self.seen, "on": bool(self.server), "minutes_left": left,
+                 "port": self.port, "error": self.error}
+        tmp = self.state_file + ".tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump(state, f)
+            os.replace(tmp, self.state_file)
+        except OSError:
+            log.exception("dashboard state")
+
+
+def dashboard_command(args):
+    """python3 aedmon.py --dashboard [N | off | always]"""
+    arg = str(args.dashboard).strip().lower()
+    if arg in ("off", "always"):
+        mode, minutes = arg, 0
+    else:
+        try:
+            mode, minutes = "on", int(arg)
+        except ValueError:
+            sys.exit("Use:  --dashboard   or   --dashboard 60   or   --dashboard always   or   --dashboard off")
+    cmd = {"t": "%.3f-%d" % (time.time(), os.getpid()), "mode": mode, "minutes": minutes}
+    path = os.path.join(args.data, "dashboard.json")
+    with open(path + ".tmp", "w") as f:
+        json.dump(cmd, f)
+    os.replace(path + ".tmp", path)
+    state = {}
+    for _ in range(30):                       # the monitor answers within a second or two
+        time.sleep(1)
+        try:
+            with open(os.path.join(args.data, "dashboard.state")) as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if state.get("t") == cmd["t"]:
+            break
+    else:
+        sys.exit("The monitor did not answer. Is it running?  systemctl status aed-monitor")
+    if state.get("error"):
+        sys.exit("Could not switch the dashboard on: " + state["error"])
+    if not state.get("on"):
+        print("Dashboard is OFF.")
+        return
+    left = state.get("minutes_left")
+    print("Dashboard is ON %s." % ("until you switch it off (--dashboard off)" if left is None else
+                                   "for %d minutes (then it switches off by itself)" % left))
+    names = [socket.gethostname()]
+    for cmdline in (["tailscale", "ip", "-4"], ["hostname", "-I"]):
+        try:
+            out = subprocess.run(cmdline, capture_output=True, text=True, timeout=5).stdout.split()
+            names += [a for a in out if "." in a and ":" not in a][:2]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for n in dict.fromkeys(names):
+        print("  http://%s:%d" % (n, state["port"]))
+    try:
+        with open(args.config) as f:
+            print("Password:", json.load(f)["web"]["password"] or "(none)", "  (any user name)")
+    except (OSError, ValueError, KeyError):
+        pass
+
+
 # --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description="AED status light monitor")
@@ -2487,6 +2622,8 @@ def main():
     ap.add_argument("--data", default=os.path.join(HERE, "data"), help="database, logs, snapshots")
     ap.add_argument("--port", type=int, help="dashboard port (overrides config)")
     ap.add_argument("--demo", action="store_true", help="simulated AED, no camera needed")
+    ap.add_argument("--dashboard", nargs="?", const="30", metavar="MINUTES|off|always",
+                    help="switch the dashboard on (default 30 minutes), on for good, or off")
     ap.add_argument("--show-password", action="store_true", help="print the dashboard password")
     ap.add_argument("--install-service", action="store_true", help="start on boot (needs sudo)")
     ap.add_argument("--update", action="store_true", help="install the newest version from GitHub")
@@ -2518,6 +2655,8 @@ def main():
               "  service:  sudo systemctl restart aed-monitor\n"
               "  test run: pkill -f aedmon.py; nohup python3 aedmon.py > run.log 2>&1 &")
         return
+    if args.dashboard is not None:
+        return dashboard_command(args)
     if args.show_password:
         try:
             with open(args.config) as f:
@@ -2567,21 +2706,30 @@ def main():
     mon.save_config()
     port = args.port or mon.cfg["web"]["port"]
     host = mon.cfg["web"]["host"]
-    try:
-        server = make_server(host, port, make_handler(mon))
-    except OSError as e:
-        sys.exit("Cannot open port %d (%s).\nSomething else is using it. Find it with:  "
-                 "sudo ss -ltnp | grep %d\nor start on another port:  python3 aedmon.py --port %d"
-                 % (port, e.strerror, port, port + 1))
-    server.daemon_threads = True
+    on_demand = mon.cfg["web"]["on_demand"] and not args.demo
+    server = None
+    if not on_demand:
+        try:
+            server = make_server(host, port, make_handler(mon))
+        except OSError as e:
+            sys.exit("Cannot open port %d (%s).\nSomething else is using it. Find it with:  "
+                     "sudo ss -ltnp | grep %d\nor start on another port:  python3 aedmon.py --port %d"
+                     % (port, e.strerror, port, port + 1))
+        server.daemon_threads = True
     mon.start()
-    log.info("AED Monitor %s started%s. Dashboard: http://<this-pi>:%d", VERSION,
-             " (demo)" if args.demo else "", port)
+    log.info("AED Monitor %s started%s. Dashboard: %s", VERSION, " (demo)" if args.demo else "",
+             "http://<this-pi>:%d" % port if server else "off - switch it on with: python3 aedmon.py --dashboard")
     mon.alerter.notice("start", "info", "Monitor started",
                        "AED Monitor is running. If you get this unexpectedly, "
                        "the Pi restarted (power cut or crash).", cooldown=600)
     try:
-        server.serve_forever()
+        if server:
+            server.serve_forever()
+        else:
+            ctl = WebControl(mon, host, port, args.data)
+            while True:
+                time.sleep(1)
+                ctl.step(mono())
     except KeyboardInterrupt:
         log.info("stopped")
 

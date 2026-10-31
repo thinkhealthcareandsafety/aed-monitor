@@ -33,7 +33,20 @@ cd ~/aed-monitor && python3 aedmon.py          # test run (prints the dashboard 
 sudo python3 aedmon.py --install-service       # start automatically on boot
 ```
 
-Dashboard: `http://<pi-address>:8080`
+The dashboard is **off by default** (monitoring, alerts and snapshots run without it, and the Pi
+stays free for the camera). Switch it on when you want to look:
+
+```bash
+python3 ~/aed-monitor/aedmon.py --dashboard           # on for 30 minutes, prints the address and password
+python3 ~/aed-monitor/aedmon.py --dashboard 60        # on for 60 minutes
+python3 ~/aed-monitor/aedmon.py --dashboard always    # on until switched off (also after a restart)
+python3 ~/aed-monitor/aedmon.py --dashboard off       # off now
+```
+
+Then open `http://<pi-address>:8080` (or `http://aedpi:8080` over Tailscale). Inside the dashboard the
+live camera picture is also off until you press **Show live camera**. To get the old behaviour
+(dashboard always on), turn off **Settings > Dashboard & storage > Dashboard only when I ask**
+and restart the monitor.
 
 ## Updating (only when you ask)
 
