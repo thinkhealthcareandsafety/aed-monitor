@@ -69,7 +69,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
-VERSION = "3.3.2"
+VERSION = "3.4.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -942,17 +942,20 @@ class Monitor:
                 backoff = min(backoff * 2, 30)
 
     def _jpeg_loop(self):
-        """Encode the live view: up to 5 fps while someone watches, flashes always."""
+        """Encode the live view (up to 5 fps, flashes first), only while someone watches it.
+        Snapshots and alerts encode their own picture, so nothing is lost when nobody watches."""
         last_t, last_flash = 0.0, None
         while True:
+            if self.stream_clients <= 0:
+                time.sleep(0.5)
+                continue
             time.sleep(0.05)
             f, fl = self.latest, self.flash_frame
             if f is None:
                 continue
             now = mono()
-            watching = self.stream_clients > 0
             show_flash = fl is not None and fl is not last_flash
-            if not (show_flash or now - last_t >= (0.2 if watching else 5.0)):
+            if not (show_flash or now - last_t >= 0.2):
                 continue
             if show_flash:
                 f, last_flash = fl, fl
@@ -2180,8 +2183,9 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05
     <button class="btn" id="b-find">Auto-find light</button>
     <button class="btn" id="b-zoom">Zoom in</button>
     <button class="btn" id="b-edit">Adjust box</button>
+    <button class="btn" id="b-live">Show live camera</button>
     <a class="btn" href="/snapshot.jpg">Save photo</a></div>
-   <div class="video" id="video"><img id="stream" alt="Live camera"><canvas id="ov"></canvas><div class="msg" id="vmsg">No picture from camera</div></div>
+   <div class="video" id="video"><img id="stream" alt="" style="visibility:hidden"><canvas id="ov"></canvas><div class="msg" id="vmsg">No picture from camera</div><div class="msg" id="vpaused" style="display:flex">Live camera is off to save power.<br>Press Show live camera.</div></div>
    <div class="boxbar hidden" id="boxbar">
     <div class="grp"><span>Move</span><button class="btn" data-k="ArrowLeft" title="Left">&larr;</button><button class="btn" data-k="ArrowUp" title="Up">&uarr;</button><button class="btn" data-k="ArrowDown" title="Down">&darr;</button><button class="btn" data-k="ArrowRight" title="Right">&rarr;</button></div>
     <div class="grp"><span>Width</span><button class="btn" data-k="w-">&minus;</button><button class="btn" data-k="w+">+</button></div>
@@ -2241,7 +2245,7 @@ async function poll(){
  try{S=await api('/api/state');$('conn').classList.remove('off');$('conn').lastChild.textContent=S.demo?'Live (demo)':'Live';render();}
  catch(e){$('conn').classList.add('off');$('conn').lastChild.textContent='Offline - check the Pi';
   $('hero').className='card hero critical';$('htitle').textContent='Dashboard offline';$('hdetail').textContent='Cannot reach the monitor. It may be switched off or the network is down.';}
- setTimeout(poll,1000);}
+ setTimeout(poll,document.hidden?15000:2000);}
 function render(){
  $('site').textContent=S.site.name+(S.site.location?' · '+S.site.location:'');
  $('hero').className='card hero '+S.level;
@@ -2261,7 +2265,7 @@ function render(){
  $('m-alerts').textContent=S.alerts.channels.length?S.alerts.channels.join(', '):'Not set';
  const sy=S.system||{},parts=[];if(sy.temp!=null)parts.push(sy.temp+'°C');if(sy.disk_free_mb!=null)parts.push((sy.disk_free_mb/1024).toFixed(1)+' GB free');
  $('m-sys').textContent=parts.join(' · ')||'-';
- $('vmsg').style.display=(S.frame_age==null||S.frame_age>15)?'flex':'none';
+ $('vmsg').style.display=live&&(S.frame_age==null||S.frame_age>15)?'flex':'none';
  if(!edit){$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':
    (S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find.'));}
  $('b-find').disabled=!!S.finding||!!edit;
@@ -2270,8 +2274,15 @@ $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api
  if(e.target.dataset.go)document.querySelector('nav button[data-t='+e.target.dataset.go+']').click();};
 
 // video
-$('stream').src='/stream.mjpg';
-$('stream').onerror=()=>setTimeout(()=>{$('stream').src='/stream.mjpg?'+Date.now()},3000);
+// the live picture costs the Pi CPU: only on request, off after 2 min or when the tab is hidden
+let live=false,liveTimer=null;
+function liveOn(){live=true;clearTimeout(liveTimer);liveTimer=setTimeout(()=>edit?liveOn():liveOff(),120000);
+ $('stream').src='/stream.mjpg?'+Date.now();$('stream').style.visibility='visible';$('vpaused').style.display='none';$('b-live').textContent='Hide live camera';}
+function liveOff(){live=false;clearTimeout(liveTimer);$('stream').removeAttribute('src');$('stream').style.visibility='hidden';
+ $('vpaused').style.display='flex';$('vmsg').style.display='none';$('b-live').textContent='Show live camera';}
+$('b-live').onclick=()=>live?liveOff():liveOn();
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&live)liveOff();});
+$('stream').onerror=()=>{if(live)setTimeout(()=>{if(live)$('stream').src='/stream.mjpg?'+Date.now()},3000);};
 $('stream').onload=()=>drawOverlay();
 function imgRect(){const v=$('video'),img=$('stream');const W=v.clientWidth,H=v.clientHeight;
  const iw=img.naturalWidth||4,ih=img.naturalHeight||3;const s=Math.min(W/iw,H/ih);
@@ -2296,7 +2307,7 @@ function startEdit(){edit=(S&&S.roi)?S.roi.slice():[0.42,0.4,0.16,0.2];$('video'
  $('b-edit').classList.add('active');$('hint').textContent='Drag the box to move it, drag a corner to resize, or drag anywhere else to draw a new box. Arrow keys move it (Shift + arrows resize). Enter saves, Esc cancels.';drawOverlay();}
 function endEdit(){edit=null;act=null;$('video').classList.remove('edit');$('boxbar').classList.add('hidden');$('b-edit').classList.remove('active');drawOverlay();}
 async function saveBox(){if(!edit)return;const r=await api('/api/roi',{roi:edit});if(r.ok){endEdit();toast('Box saved. Watching the new area.');}else toast(r.error||'Could not save the box.');}
-$('b-edit').onclick=()=>edit?endEdit():startEdit();
+$('b-edit').onclick=()=>{if(!edit&&!live)liveOn();edit?endEdit():startEdit();};
 $('b-cancel').onclick=endEdit;$('b-savebox').onclick=saveBox;
 function nudge(k,big){if(!edit)return;const s=big?0.02:0.005;let[x,y,w,h]=edit;
  if(k==='ArrowLeft')x-=s;else if(k==='ArrowRight')x+=s;else if(k==='ArrowUp')y-=s;else if(k==='ArrowDown')y+=s;
@@ -2319,7 +2330,7 @@ $('ov').onpointermove=e=>{if(!act)return;const p=pos(e);
   edit=fix([Math.min(ax,p[0]),Math.min(ay,p[1]),Math.abs(p[0]-ax),Math.abs(p[1]-ay)]);}
  drawOverlay();};
 $('ov').onpointerup=()=>{act=null;};
-$('b-find').onclick=async()=>{const r=await api('/api/find',{});toast(r.ok?'Searching for the flashing light for about '+((CFG&&CFG.detection.find_seconds)||30)+' s. Keep the camera still.':r.error);};
+$('b-find').onclick=async()=>{if(!live)liveOn();const r=await api('/api/find',{});toast(r.ok?'Searching for the flashing light for about '+((CFG&&CFG.detection.find_seconds)||30)+' s. Keep the camera still.':r.error);};
 $('b-zoom').onclick=async()=>{const r=await api('/api/zoom',{in:!(S&&S.zoomed)});toast(r.ok?'Camera restarting with the new zoom...':r.error);};
 window.addEventListener('resize',()=>{drawOverlay();drawStrip();drawDay();});
 
