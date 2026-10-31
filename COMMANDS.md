@@ -6,7 +6,7 @@ Where a command runs:
 
 ## Golden rules
 
-1. Switch the Pi off with `sudo poweroff`, wait for the green light to stop, then unplug. Never pull the plug while it runs (this damaged the Wi-Fi settings once).
+1. **Never use `sudo poweroff` when you are logged in from far away.** A Pi that is shut down cannot be switched on again without someone unplugging and replugging its power. Remotely use `sudo reboot` (it comes back by itself in about 3 minutes). Use `sudo poweroff` only when a person is at the Pi: wait for the green light to stop, then unplug. Never pull the plug while it runs (this damaged the Wi-Fi settings once).
 2. Keep only one Wi-Fi called "Nope" switched on at a time (phone hotspot or laptop hotspot, not both).
 3. The dashboard is off until you ask for it (`--dashboard`).
 4. The Pi login password (ssh, sudo) and the dashboard password are two different passwords.
@@ -110,8 +110,8 @@ Turn Tailscale on at the laptop too (same account), then use `ssh sumit@aedpi`.
 
 | What | Command |
 |---|---|
-| Switch off safely | `sudo poweroff` |
-| Restart | `sudo reboot` |
+| Switch off safely (only with someone on site to switch it on again) | `sudo poweroff` |
+| Restart (safe to do remotely) | `sudo reboot` |
 | Boot without the desktop (saves ~150 MB RAM) | `sudo systemctl set-default multi-user.target && sudo reboot` |
 | Desktop back | `sudo systemctl set-default graphical.target && sudo reboot` |
 
