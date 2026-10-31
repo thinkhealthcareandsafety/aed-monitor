@@ -33,6 +33,14 @@ cd ~/aed-monitor && python3 aedmon.py          # test run (prints the dashboard 
 sudo python3 aedmon.py --install-service       # start automatically on boot
 ```
 
+Pis that nobody can reach on site should refuse to shut down (a shut-down Pi cannot be switched on again
+from far away; `sudo reboot` still works):
+
+```bash
+sudo systemctl mask poweroff.target halt.target
+# real power-off with someone on site:  sudo systemctl unmask poweroff.target halt.target && sudo poweroff
+```
+
 The dashboard is **off by default** (monitoring, alerts and snapshots run without it, and the Pi
 stays free for the camera). Switch it on when you want to look:
 

@@ -112,6 +112,9 @@ Turn Tailscale on at the laptop too (same account), then use `ssh sumit@aedpi`.
 |---|---|
 | Switch off safely (only with someone on site to switch it on again) | `sudo poweroff` |
 | Restart (safe to do remotely) | `sudo reboot` |
+| **Power guard ON** (poweroff / halt do nothing, only reboot works): do this on every Pi that is not next to you | `sudo systemctl mask poweroff.target halt.target` |
+| Check the guard | `systemctl is-enabled poweroff.target` (shows `masked` when on) |
+| Real power-off, only with someone on site | `sudo systemctl unmask poweroff.target halt.target && sudo poweroff`, then run the mask command again after switching on |
 | Boot without the desktop (saves ~150 MB RAM) | `sudo systemctl set-default multi-user.target && sudo reboot` |
 | Desktop back | `sudo systemctl set-default graphical.target && sudo reboot` |
 
