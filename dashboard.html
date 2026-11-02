@@ -185,6 +185,7 @@ details.guide summary{cursor:pointer;font-weight:700;list-style:none;display:fle
   <div class="stack">
    <div class="card"><h3>Last 24 hours</h3><div class="cw"><canvas class="chart h50" id="day"></canvas></div>
     <div class="legend"><span><i style="background:var(--ok)"></i>Ready</span><span><i style="background:var(--warning)"></i>Warning</span><span><i style="background:var(--critical)"></i>Problem</span><span><i style="background:var(--info)"></i>Setup</span></div></div>
+   <div class="card"><h3>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></h3><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></div>
    <div class="card"><h3>Recent events <span class="grow"></span><button class="btn sm" data-go="events">All events</button></h3><ul class="events" id="recent"></ul></div>
   </div>
  </div>
@@ -365,7 +366,7 @@ function render(){
  setKpi('temp',sy.temp==null?'-':sy.temp+' °C',sd.throttled&1?'UNDER-VOLTAGE now':(sd.throttled&0x10000?'under-voltage earlier':'power OK'),sd.throttled&1?'critical':thr(sy.temp,70,80)||(sd.throttled&0x10000?'warning':''),'temp');
  const w=sy.wifi_dbm;setKpi('wifi',w==null?'-':w+' dBm',w==null?'':w>-55?'excellent':w>-67?'good':w>-75?'fair':'weak',w==null?'':w<-80?'critical':w<-70?'warning':'ok','wifi');
  setKpi('disk',sd.disk_free_mb==null?'-':(sd.disk_free_mb/1024).toFixed(1)+' GB free','',sd.disk_free_mb!=null&&sd.disk_free_mb<2048?'warning':'');
- setKpi('sound',S.audio.enabled?S.audio.beeps+' beeps':'Off',S.audio.enabled?'level '+S.audio.rms:'switch on in Settings');
+ setKpi('sound',S.audio.enabled?S.audio.beeps+' beeps':'Off',S.audio.enabled?'level '+S.audio.rms+(S.audio.tone?' · '+S.audio.tone[0]+' Hz':''):'switch on in Settings');window.AUD=S.audio.enabled?'level '+S.audio.rms:'off';
  const ar=S.alerts.results[0];setKpi('alerts',S.alerts.channels.length?S.alerts.channels.join(', '):'Not set',ar?(ar.ok?'last: ':'LAST FAILED: ')+ar.channel+' '+new Date(ar.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'',S.alerts.channels.length?(ar&&!ar.ok?'critical':'ok'):'warning');
  setKpi('up',dur(S.uptime),'version '+S.version);
  // controls
@@ -415,6 +416,9 @@ async function loadDay(){if(tab!=='overview')return;try{const T=await api('/api/
 function drawDay(){if(DAY&&tab==='overview')statusBars($('day'),DAY.status,DAY.bucket,DAY.since,DAY.now)}
 async function loadRecent(){if(tab!=='overview')return;try{const ev=await api('/api/events?limit=7');
  $('recent').innerHTML=ev.map(e=>'<li class="'+esc(e.level)+'"><span class="dot"></span><div><div>'+esc(e.message)+'</div><div class="t">'+tm(e.ts)+'</div></div></li>').join('')||'<li class="muted">No events yet</li>'}catch(e){}
+ try{const b=await api('/api/beeps?limit=40');const g=b.map(x=>x.gap).filter(x=>x&&x<600).sort((p,q)=>p-q);
+  $('beepsum').textContent=b.length?b.length+' beeps logged'+(g.length?' · usual gap '+g[g.length>>1].toFixed(1)+' s':''):'None yet. The microphone listens all the time ('+(window.AUD||'')+').';
+  $('beeplist').innerHTML=b.slice(0,8).map(x=>'<li class="info"><span class="dot"></span><div><div>'+x.dur.toFixed(2)+' s · '+x.freq+' Hz · loudness '+x.rms+(x.gap?' · '+x.gap.toFixed(1)+' s after previous':'')+'</div><div class="t">'+tm(x.ts)+'</div></div></li>').join('')}catch(e){}
  clearTimeout(loadRecent.h);loadRecent.h=setTimeout(loadRecent,10000)}
 function redrawAll(){drawStrip();drawOverlay();drawDay();if(tab==='trends')drawTrends();if(tab==='system'&&SYS)renderSystem()}
 addEventListener('resize',()=>{clearTimeout(redrawAll.h);redrawAll.h=setTimeout(redrawAll,120)});
