@@ -70,6 +70,11 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  sudo apt install -y python3-pil")
 
+try:                      # optional: exact pitch and 50 ms timing for the beep log (apt install python3-numpy)
+    import numpy as np
+except ImportError:
+    np = None
+
 VERSION = "4.0.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
@@ -323,6 +328,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS sysmin(
                 ts REAL PRIMARY KEY, load1 REAL, cpu REAL, mem REAL, temp REAL,
                 wifi REAL, fps REAL, dropped INTEGER, mon_cpu REAL);
+            CREATE TABLE IF NOT EXISTS beeplog(
+                ts REAL PRIMARY KEY, dur REAL, freq INTEGER, rms REAL,
+                ratio REAL, gap REAL);
             CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
         """)
         self.db.commit()
@@ -349,6 +357,14 @@ class Store:
     def sysminute(self, ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu):
         self._run("INSERT OR REPLACE INTO sysmin VALUES(?,?,?,?,?,?,?,?,?)",
                   (ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu))
+
+    def beep(self, ts, dur, freq, rms, ratio, gap):
+        self._run("INSERT OR REPLACE INTO beeplog VALUES(?,?,?,?,?,?)",
+                  (ts, dur, freq, rms, ratio, gap))
+
+    def beeplog(self, limit=500, since=0):
+        return self._run("SELECT ts,dur,freq,rms,ratio,gap FROM beeplog WHERE ts>=? "
+                         "ORDER BY ts DESC LIMIT ?", (since, limit), fetch=True) or []
 
     def events(self, limit=100, offset=0, level="", text=""):
         where, args = [], []
@@ -445,6 +461,7 @@ class Store:
         self._run("DELETE FROM events WHERE ts<?", (cutoff,))
         self._run("DELETE FROM minutes WHERE ts<?", (cutoff,))
         self._run("DELETE FROM sysmin WHERE ts<?", (cutoff,))
+        self._run("DELETE FROM beeplog WHERE ts<?", (cutoff,))
 
 
 # --------------------------------------------------------------------------
@@ -1629,7 +1646,9 @@ class Monitor:
             if not a["enabled"]:
                 self.audio_restart.wait(5)
                 continue
-            rate, n = 8000, 800
+            rate, n = 8000, (400 if np else 800)
+            win = n / rate
+            hann = np.hanning(n) if np else None
             lo, hi = sorted((a["freq_min"], a["freq_max"]))
             freqs = list(range(lo, hi + 1, 250)) or [2000]
             coefs = [(f, 2 * math.cos(2 * math.pi * f / rate)) for f in freqs]
@@ -1640,6 +1659,9 @@ class Monitor:
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 self.children["audio"] = proc
                 was_on = False
+                cur = None          # the beep being measured: [start, last_on_end, rms, ratio, freq, x]
+                off_windows = 0
+                last_beep_t = None
                 self.clear_notice("mic")
                 while not self.audio_restart.is_set():
                     raw = proc.stdout.read(2 * n)
@@ -1654,19 +1676,41 @@ class Monitor:
                     rms = math.sqrt(energy / n)
                     on, tone = False, None
                     if rms >= a["min_rms"]:
-                        best, bf = 0.0, 0
-                        for fq, c in coefs:
-                            s1 = s2 = 0.0
-                            for v in x:
-                                s1, s2 = v + c * s1 - s2, s1
-                            p = s1 * s1 + s2 * s2 - c * s1 * s2
-                            if p > best:
-                                best, bf = p, fq
-                        ratio = best / (energy * n / 2) if energy else 0
+                        if np:
+                            sp = np.abs(np.fft.rfft(np.asarray(x) * hann)) ** 2
+                            k0, k1 = int(lo * n / rate), int(hi * n / rate) + 1
+                            k = k0 + int(np.argmax(sp[k0:k1]))
+                            ratio = float(sp[max(k - 2, 0):k + 3].sum() / sp.sum())
+                            bf = int(round(k * rate / n))
+                        else:
+                            best, bf = 0.0, 0
+                            for fq, c in coefs:
+                                s1 = s2 = 0.0
+                                for v in x:
+                                    s1, s2 = v + c * s1 - s2, s1
+                                p = s1 * s1 + s2 * s2 - c * s1 * s2
+                                if p > best:
+                                    best, bf = p, fq
+                            ratio = best / (energy * n / 2) if energy else 0
                         tone = (bf, round(ratio, 2))
                         on = ratio >= a["tone_ratio"]
+                    t_now = mono()
                     if on and not was_on:
-                        self.beeps.append(mono())
+                        self.beeps.append(t_now)
+                    if on:
+                        off_windows = 0
+                        if cur is None:
+                            cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0,
+                                   "ratio": 0.0, "freq": 0, "x": None}
+                        cur["t1"] = t_now
+                        if rms >= cur["rms"]:
+                            cur["rms"], cur["ratio"], cur["freq"], cur["x"] = rms, tone[1], tone[0], x
+                    elif cur is not None:
+                        off_windows += 1
+                        if off_windows * win >= 0.2:    # 0.2 s of quiet ends the beep
+                            self._log_beep(cur, last_beep_t, rate)
+                            last_beep_t = cur["t0"]
+                            cur, off_windows = None, 0
                     was_on = on
                     self.audio_rms, self.audio_tone = rms, tone
             except FileNotFoundError:
@@ -1681,6 +1725,31 @@ class Monitor:
                     proc.kill()
                     proc.wait()
             time.sleep(2)
+
+    @staticmethod
+    def _fine_freq(x, rate, centre):
+        """Pitch of the loudest 0.1 s of a beep: Goertzel every 25 Hz around the rough value."""
+        n, best, bf = len(x), -1.0, centre
+        for f in range(max(centre - 250, 200), centre + 251, 25):
+            c = 2 * math.cos(2 * math.pi * f / rate)
+            s1 = s2 = 0.0
+            for v in x:
+                s1, s2 = v + c * s1 - s2, s1
+            p = s1 * s1 + s2 * s2 - c * s1 * s2
+            if p > best:
+                best, bf = p, f
+        return bf
+
+    def _log_beep(self, cur, last_t0, rate):
+        """Store one finished beep: when, how long, pitch, loudness, gap since the previous beep."""
+        try:
+            dur = round(cur["t1"] - cur["t0"], 2)
+            freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] else cur["freq"]
+            gap = round(cur["t0"] - last_t0, 2) if last_t0 is not None else None
+            self.store.beep(cur["wall"], dur, freq, round(cur["rms"]), cur["ratio"], gap)
+            log.info("beep: %.1f s, %d Hz, loudness %d, gap %s s", dur, freq, cur["rms"], gap)
+        except Exception:
+            log.exception("beep log")
 
     def beeps_in(self, now, secs=120):
         return sum(1 for b in list(self.beeps) if now - b <= secs)
@@ -2319,6 +2388,17 @@ def make_handler(mon):
             elif p == "/api/events":
                 self._json(mon.store.events(int(num("limit", 100, 1, 2000)), int(num("offset", 0, 0, 100000)),
                                             qs.get("level", [""])[0], qs.get("q", [""])[0][:60]))
+            elif p == "/api/beeps":
+                self._json([dict(zip(("ts", "dur", "freq", "rms", "ratio", "gap"), r))
+                            for r in mon.store.beeplog(int(num("limit", 500, 1, 5000)))])
+            elif p == "/api/beeps.csv":
+                rows = ["time,seconds_long,pitch_hz,loudness,tone_purity,gap_since_previous_s"]
+                for ts, dur, fq, rms, ratio, gap in reversed(mon.store.beeplog(5000)):
+                    rows.append("%s,%s,%s,%s,%s,%s" % (
+                        time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)), dur, fq, rms, ratio,
+                        "" if gap is None else gap))
+                self._send(200, "text/csv; charset=utf-8", "\n".join(rows).encode(),
+                           {"Content-Disposition": 'attachment; filename="aed_beeps.csv"'})
             elif p == "/api/meta":
                 self._json({"version": VERSION, "status": {k: list(v) for k, v in STATUS.items()},
                             "ranges": RANGES, "defaults": DEFAULT_CONFIG})
