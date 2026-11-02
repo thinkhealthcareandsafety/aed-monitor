@@ -116,7 +116,7 @@ DEFAULT_CONFIG = {
         "refind_after": 60,       # seconds of "no flash" before searching
     },
     "audio": {"enabled": False, "device": "default", "freq_min": 1800,
-              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 400,
+              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 400, "loud_x": 3,
               "beeps_for_alert": 2},
     "alerts": {
         "min_level": "warning",   # warning or critical
@@ -145,7 +145,7 @@ RANGES = {
     "detection.confirm_seconds": (0, 600), "detection.find_seconds": (6, 120),
     "detection.refind_after": (10, 3600),
     "audio.freq_min": (200, 3900), "audio.freq_max": (200, 3900),
-    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.sweep": (0, 2000), "audio.min_rms": (1, 30000),
+    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.sweep": (0, 2000), "audio.loud_x": (1, 50), "audio.min_rms": (1, 30000),
     "audio.beeps_for_alert": (1, 100),
     "alerts.repeat_hours": (0, 168), "alerts.heartbeat_hour": (-1, 23),
     "alerts.max_per_hour": (1, 120), "alerts.email.port": (1, 65535),
@@ -1667,6 +1667,7 @@ class Monitor:
                 cur = None          # the beep being measured: [start, last_on_end, rms, ratio, freq, x]
                 off_windows = 0
                 last_beep_t = None
+                floor = None        # slow average of the microphone's own loudness (rms)
                 bg = None           # slow average of the band spectrum = the microphone's own noise
                 self.clear_notice("mic")
                 while not self.audio_restart.is_set():
@@ -1700,7 +1701,13 @@ class Monitor:
                             ratio = float(band[a0:a1].sum() / (bg[a0:a1].sum() + 1e-9))
                             bf = int(round((k0 + k) * rate / n))
                             tone = (bf, round(ratio, 1))
-                            on = ratio >= 0.7 * a.get("snr", 6)      # candidate window; the whole beep is judged at its end
+                            if floor is None:
+                                floor = rms
+                            # candidate window; the whole beep is judged at its end. A real chirp is also much
+                            # louder than the noise floor (ours: 19000 against 1200; false beeps were 900-1600).
+                            on = ratio >= 0.7 * a.get("snr", 6) and rms >= a.get("loud_x", 3) * floor
+                            if not on:
+                                floor = 0.995 * floor + 0.005 * rms
                             if not on:
                                 bg = 0.97 * bg + 0.03 * band      # learn the noise only when no chirp
                     elif rms >= a["min_rms"]:

@@ -90,7 +90,9 @@ amixer -c 1 sset 'Mic' 25%          # gain; 100% clips, our adapter is noisy
 
 Settings > Sound: **Listen for beeps** on, **ALSA device** `plughw:1,0` (see `arecord -l`; `default`
 does not work on our Pi), lowest/highest tone `1800` / `3500` Hz, **Chirp strength above noise** `6`
-(lower = more sensitive but more false beeps; with numpy only). Put the microphone a few
+(lower = more sensitive but more false beeps; with numpy only). A chirp must also rise by 400 Hz
+(`sweep`) and be 3 times louder than the microphone's own noise (`loud_x`; ours: chirp about 19000, noise
+about 1200). Mic gain 0% (`amixer -c 1 sset 'Mic' 0%` then `sudo alsactl store`) gives noise about 1200 instead of 16000. Put the microphone a few
 centimetres from the AED beeper: a loud chirp matters more than any setting. A noisy USB sound
 adapter (rms in the thousands in a quiet room) hides the chirp; try a powered hub or another adapter.
 
