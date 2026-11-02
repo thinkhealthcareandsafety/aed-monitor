@@ -116,7 +116,7 @@ DEFAULT_CONFIG = {
         "refind_after": 60,       # seconds of "no flash" before searching
     },
     "audio": {"enabled": False, "device": "default", "freq_min": 1800,
-              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6,
+              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 400,
               "beeps_for_alert": 2},
     "alerts": {
         "min_level": "warning",   # warning or critical
@@ -145,7 +145,7 @@ RANGES = {
     "detection.confirm_seconds": (0, 600), "detection.find_seconds": (6, 120),
     "detection.refind_after": (10, 3600),
     "audio.freq_min": (200, 3900), "audio.freq_max": (200, 3900),
-    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.min_rms": (1, 30000),
+    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.sweep": (0, 2000), "audio.min_rms": (1, 30000),
     "audio.beeps_for_alert": (1, 100),
     "alerts.repeat_hours": (0, 168), "alerts.heartbeat_hour": (-1, 23),
     "alerts.max_per_hour": (1, 120), "alerts.email.port": (1, 65535),
@@ -1675,17 +1675,22 @@ class Monitor:
                         self.set_notice("mic", "warning", "Microphone stopped",
                                         "No sound from device '%s'. Check the USB microphone." % a["device"])
                         break
-                    x = struct.unpack("<%dh" % n, raw)
-                    mean = sum(x) / n
-                    x = [v - mean for v in x]
-                    energy = sum(v * v for v in x)
+                    if np:
+                        x = np.frombuffer(raw, dtype="<i2").astype(np.float64)
+                        x -= x.mean()
+                        energy = float(x @ x)
+                    else:
+                        x = struct.unpack("<%dh" % n, raw)
+                        mean = sum(x) / n
+                        x = [v - mean for v in x]
+                        energy = sum(v * v for v in x)
                     rms = math.sqrt(energy / n)
                     on, tone = False, None
                     if np:
                         # Chirp = a narrow spectral peak that stands well above the microphone's own
                         # noise at that pitch (measured: noise floor rms >10000, chirp 2100 -> 3200 Hz, 0.1 s).
                         if rms > 0:
-                            sp = np.abs(np.fft.rfft(np.asarray(x) * hann)) ** 2
+                            sp = np.abs(np.fft.rfft(x * hann)) ** 2
                             k0, k1 = int(lo * n / rate), int(hi * n / rate) + 1
                             band = sp[k0:k1]
                             if bg is None or len(bg) != len(band):
@@ -1695,7 +1700,7 @@ class Monitor:
                             ratio = float(band[a0:a1].sum() / (bg[a0:a1].sum() + 1e-9))
                             bf = int(round((k0 + k) * rate / n))
                             tone = (bf, round(ratio, 1))
-                            on = ratio >= a.get("snr", 6)
+                            on = ratio >= 0.7 * a.get("snr", 6)      # candidate window; the whole beep is judged at its end
                             if not on:
                                 bg = 0.97 * bg + 0.03 * band      # learn the noise only when no chirp
                     elif rms >= a["min_rms"]:
@@ -1711,21 +1716,24 @@ class Monitor:
                         tone = (bf, round(ratio, 2))
                         on = ratio >= a["tone_ratio"]
                     t_now = mono()
-                    if on and not was_on:
+                    if on and not was_on and not np:
                         self.beeps.append(t_now)
                     if on:
                         off_windows = 0
                         if cur is None:
                             cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0,
-                                   "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0]}
+                                   "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0],
+                                   "snr": a.get("snr", 6), "sweep": a.get("sweep", 400)}
                         cur["t1"], cur["f1"] = t_now, tone[0]
                         if tone[1] >= cur["ratio"]:
                             cur["rms"], cur["ratio"], cur["freq"], cur["x"] = rms, tone[1], tone[0], x
                     elif cur is not None:
                         off_windows += 1
                         if off_windows * win >= 0.2:    # 0.2 s of quiet ends the beep
-                            self._log_beep(cur, last_beep_t, rate)
-                            last_beep_t = cur["t0"]
+                            if self._log_beep(cur, last_beep_t, rate):
+                                last_beep_t = cur["t0"]
+                                if np:
+                                    self.beeps.append(cur["t0"])
                             cur, off_windows = None, 0
                     was_on = on
                     self.audio_rms, self.audio_tone = rms, tone
@@ -1744,29 +1752,33 @@ class Monitor:
 
     @staticmethod
     def _fine_freq(x, rate, centre):
-        """Pitch of the loudest 0.1 s of a beep: Goertzel every 25 Hz around the rough value."""
-        n, best, bf = len(x), -1.0, centre
-        for f in range(max(centre - 250, 200), centre + 251, 25):
-            c = 2 * math.cos(2 * math.pi * f / rate)
-            s1 = s2 = 0.0
-            for v in x:
-                s1, s2 = v + c * s1 - s2, s1
-            p = s1 * s1 + s2 * s2 - c * s1 * s2
-            if p > best:
-                best, bf = p, f
-        return bf
+        """Pitch of the loudest 50 ms of a beep, from a zero-padded spectrum (about 5 Hz steps)."""
+        if np:
+            sp = np.abs(np.fft.rfft(x * np.hanning(len(x)), 8 * len(x))) ** 2
+            f = np.arange(len(sp)) * rate / (8 * len(x))
+            m = (f >= max(centre - 250, 200)) & (f <= centre + 250)
+            return int(f[m][int(np.argmax(sp[m]))])
+        return centre
 
     def _log_beep(self, cur, last_t0, rate):
-        """Store one finished beep: when, how long, pitch, loudness, gap since the previous beep."""
+        """Judge and store one finished beep: when, how long, pitch, loudness, gap since the previous one.
+        With numpy a chirp must be strong, short and sweep upwards (our AED: 2100 -> 3200 Hz in ~0.1 s);
+        random noise rarely does that. Returns True when it was accepted."""
         try:
             dur = round(cur["t1"] - cur["t0"], 2)
-            freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] else cur["freq"]
+            if np:
+                rise = cur.get("f1", 0) - cur.get("f0", 0)
+                if cur["ratio"] < cur["snr"] or dur > 0.6 or (cur["sweep"] and rise < cur["sweep"]):
+                    return False
+            freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] is not None else cur["freq"]
             gap = round(cur["t0"] - last_t0, 2) if last_t0 is not None else None
             self.store.beep(cur["wall"], dur, freq, round(cur["rms"]), cur["ratio"], gap)
             log.info("beep: %.2f s, %d Hz (sweep %d -> %d Hz), loudness %d, strength %.1f, gap %s s",
                      dur, freq, cur.get("f0", freq), cur.get("f1", freq), cur["rms"], cur["ratio"], gap)
+            return True
         except Exception:
             log.exception("beep log")
+            return False
 
     def beeps_in(self, now, secs=120):
         return sum(1 for b in list(self.beeps) if now - b <= secs)
