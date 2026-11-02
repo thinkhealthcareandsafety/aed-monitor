@@ -22,8 +22,13 @@ Because the flash is so short, the camera runs at 25 frames/s in raw YUV
 (no JPEG work on the Pi) and every frame is analysed for a brightness jump
 inside the box, then the colour of the jump is read.
 
-Two files (aedmon.py = monitor, dashboard.html = web page), no OpenCV / numpy. Needs:  python3, python3-pil, rpicam-apps
-(and alsa-utils for the optional microphone).
+Two files (aedmon.py = monitor, dashboard.html = web page), no OpenCV. Needs:  python3, python3-pil, rpicam-apps
+(and alsa-utils for the optional microphone; python3-numpy is optional and gives the exact beep pitch).
+
+Beeps (measured on a real DDU-100 with a USB microphone): a very short chirp (~0.1 s) that rises
+from ~2100 to ~3200 Hz, every ~10 s, in bursts; then silence for ~30 min; then a new burst.
+Every beep is stored in the table `beeplog` (time, length, pitch, loudness, gap) and can be
+downloaded at /api/beeps.csv.
 
     python3 aedmon.py                     run (the dashboard is off until you ask for it)
     python3 aedmon.py --demo              simulated AED, no camera needed
@@ -75,7 +80,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)

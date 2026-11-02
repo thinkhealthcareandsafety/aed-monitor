@@ -118,12 +118,20 @@ Turn Tailscale on at the laptop too (same account), then use `ssh sumit@aedpi`.
 | Boot without the desktop (saves ~150 MB RAM) | `sudo systemctl set-default multi-user.target && sudo reboot` |
 | Desktop back | `sudo systemctl set-default graphical.target && sudo reboot` |
 
-## 10. Microphone (PI)
+## 10. Microphone and beep log (PI)
 
 | What | Command |
 |---|---|
 | Is the microphone seen? | `arecord -l` (ours: card 1, so `plughw:1,0`) |
-| Loudness test (5 s; run quiet, then clapping) | `arecord -q -D plughw:1,0 -f S16_LE -r 16000 -c 1 -d 5 -t raw \| python3 -c "import sys,struct,math;d=sys.stdin.buffer.read();x=struct.unpack('<%dh'%(len(d)//2),d);print('rms',round(math.sqrt(sum(v*v for v in x)/len(x))),'peak',max(abs(v) for v in x))"` |
+| Set the gain (0-100%; 100% clips, 25% used) | `amixer -c 1 sset 'Mic' 25%` |
+| Loudness test (5 s; run quiet; stop the monitor first, it holds the microphone) | `sudo systemctl stop aed-monitor` then `arecord -q -D plughw:1,0 -f S16_LE -r 16000 -c 1 -d 5 -t raw \| python3 -c "import sys,struct,math;d=sys.stdin.buffer.read();x=struct.unpack('<%dh'%(len(d)//2),d);print('rms',round(math.sqrt(sum(v*v for v in x)/len(x))),'peak',max(abs(v) for v in x))"` then `sudo systemctl start aed-monitor` |
+| Beeps heard so far | `grep -a "beep:" ~/aed-monitor/data/aedmon.log \| tail -20` |
+| Beep log as a file (open on the laptop) | `http://aedpi:8080/api/beeps.csv` (dashboard must be on) |
+| Microphone problems | `grep -a "Microphone" ~/aed-monitor/data/aedmon.log \| tail -5` |
+
+Our AED chirp: about 0.1 s, rising 2100 to 3200 Hz, every 10 s in bursts, then about 30 minutes of silence.
+Quiet room should read rms under 300; ours reads in the thousands (electrical noise of the adapter),
+so keep the microphone a few centimetres from the AED beeper.
 
 ## 11. When the Pi is unreachable (SD card in the PC)
 
@@ -154,4 +162,5 @@ Put the card in the laptop. Only the drive **bootfs** opens in Windows. If Windo
 | Service | red light on continuously |
 | No status flash (Dark) | no flash: 9 V battery flat, battery pack out, camera moved or covered |
 | In use | green light on continuously (AED switched on) |
+| AED beeping | several chirps in 2 minutes (Settings > Sound > Beeps in 2 min; ours 3) |
 | Camera error / Camera stuck | no pictures: check the camera cable, then `sudo reboot` |

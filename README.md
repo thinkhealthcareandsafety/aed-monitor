@@ -11,7 +11,8 @@ camera, records it and sends alerts. The monitor is `aedmon.py`, the web page is
 | No flash | No status flash (battery pack out, 9 V flat, AED missing) |
 | Light on continuously | AED switched on |
 
-Needs: Raspberry Pi OS, `python3-pil`, `rpicam-apps`, `git` (and `alsa-utils` for the microphone).
+Needs: Raspberry Pi OS, `python3-pil`, `rpicam-apps`, `git` (and `alsa-utils` for the microphone;
+`python3-numpy` is optional: exact beep pitch and 50 ms timing).
 
 ## First install on a Pi
 
@@ -70,6 +71,28 @@ and restart the monitor.
 Buttons: Auto-find light, Adjust box, Zoom, Show live camera, Save photo, Send test alert, Download report
 (one text file with health, settings without secrets, events and log for support), Restart monitor, Dashboard off.
 System numbers are stored once a minute for 90 days (the `sysmin` table).
+
+## Beep log (microphone)
+
+The USB microphone listens all the time and every beep or chirp is stored: time, length, pitch,
+loudness and the gap since the previous beep (90 days). See the **Beeps heard** card on the
+Overview page, or download `http://aedpi:8080/api/beeps.csv`.
+
+Measured on our Defibtech DDU-100 (needs-attention state): a ~0.1 s chirp rising from about
+2100 to 3200 Hz, every 10 s, in bursts; then silence for about 30 minutes; then it starts again.
+
+Set-up (once):
+
+```bash
+sudo apt install -y python3-numpy
+amixer -c 1 sset 'Mic' 25%          # gain; 100% clips, our adapter is noisy
+```
+
+Settings > Sound: **Listen for beeps** on, **ALSA device** `plughw:1,0` (see `arecord -l`; `default`
+does not work on our Pi), lowest/highest tone `1800` / `3500` Hz, **Chirp strength above noise** `6`
+(lower = more sensitive but more false beeps; with numpy only). Put the microphone a few
+centimetres from the AED beeper: a loud chirp matters more than any setting. A noisy USB sound
+adapter (rms in the thousands in a quiet room) hides the chirp; try a powered hub or another adapter.
 
 ## Updating (only when you ask)
 
