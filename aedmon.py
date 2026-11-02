@@ -110,8 +110,8 @@ DEFAULT_CONFIG = {
         "auto_refind": True,      # search again if the flash is lost
         "refind_after": 60,       # seconds of "no flash" before searching
     },
-    "audio": {"enabled": False, "device": "default", "freq_min": 1000,
-              "freq_max": 3800, "tone_ratio": 0.5, "min_rms": 300,
+    "audio": {"enabled": False, "device": "default", "freq_min": 1800,
+              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6,
               "beeps_for_alert": 2},
     "alerts": {
         "min_level": "warning",   # warning or critical
@@ -140,7 +140,7 @@ RANGES = {
     "detection.confirm_seconds": (0, 600), "detection.find_seconds": (6, 120),
     "detection.refind_after": (10, 3600),
     "audio.freq_min": (200, 3900), "audio.freq_max": (200, 3900),
-    "audio.tone_ratio": (0.05, 1), "audio.min_rms": (1, 30000),
+    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.min_rms": (1, 30000),
     "audio.beeps_for_alert": (1, 100),
     "alerts.repeat_hours": (0, 168), "alerts.heartbeat_hour": (-1, 23),
     "alerts.max_per_hour": (1, 120), "alerts.email.port": (1, 65535),
@@ -1662,6 +1662,7 @@ class Monitor:
                 cur = None          # the beep being measured: [start, last_on_end, rms, ratio, freq, x]
                 off_windows = 0
                 last_beep_t = None
+                bg = None           # slow average of the band spectrum = the microphone's own noise
                 self.clear_notice("mic")
                 while not self.audio_restart.is_set():
                     raw = proc.stdout.read(2 * n)
@@ -1675,23 +1676,33 @@ class Monitor:
                     energy = sum(v * v for v in x)
                     rms = math.sqrt(energy / n)
                     on, tone = False, None
-                    if rms >= a["min_rms"]:
-                        if np:
+                    if np:
+                        # Chirp = a narrow spectral peak that stands well above the microphone's own
+                        # noise at that pitch (measured: noise floor rms >10000, chirp 2100 -> 3200 Hz, 0.1 s).
+                        if rms > 0:
                             sp = np.abs(np.fft.rfft(np.asarray(x) * hann)) ** 2
                             k0, k1 = int(lo * n / rate), int(hi * n / rate) + 1
-                            k = k0 + int(np.argmax(sp[k0:k1]))
-                            ratio = float(sp[max(k - 2, 0):k + 3].sum() / sp.sum())
-                            bf = int(round(k * rate / n))
-                        else:
-                            best, bf = 0.0, 0
-                            for fq, c in coefs:
-                                s1 = s2 = 0.0
-                                for v in x:
-                                    s1, s2 = v + c * s1 - s2, s1
-                                p = s1 * s1 + s2 * s2 - c * s1 * s2
-                                if p > best:
-                                    best, bf = p, fq
-                            ratio = best / (energy * n / 2) if energy else 0
+                            band = sp[k0:k1]
+                            if bg is None or len(bg) != len(band):
+                                bg = band.copy()
+                            k = int(np.argmax(band))
+                            a0, a1 = max(k - 2, 0), k + 3
+                            ratio = float(band[a0:a1].sum() / (bg[a0:a1].sum() + 1e-9))
+                            bf = int(round((k0 + k) * rate / n))
+                            tone = (bf, round(ratio, 1))
+                            on = ratio >= a.get("snr", 6)
+                            if not on:
+                                bg = 0.97 * bg + 0.03 * band      # learn the noise only when no chirp
+                    elif rms >= a["min_rms"]:
+                        best, bf = 0.0, 0
+                        for fq, c in coefs:
+                            s1 = s2 = 0.0
+                            for v in x:
+                                s1, s2 = v + c * s1 - s2, s1
+                            p = s1 * s1 + s2 * s2 - c * s1 * s2
+                            if p > best:
+                                best, bf = p, fq
+                        ratio = best / (energy * n / 2) if energy else 0
                         tone = (bf, round(ratio, 2))
                         on = ratio >= a["tone_ratio"]
                     t_now = mono()
@@ -1701,9 +1712,9 @@ class Monitor:
                         off_windows = 0
                         if cur is None:
                             cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0,
-                                   "ratio": 0.0, "freq": 0, "x": None}
-                        cur["t1"] = t_now
-                        if rms >= cur["rms"]:
+                                   "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0]}
+                        cur["t1"], cur["f1"] = t_now, tone[0]
+                        if tone[1] >= cur["ratio"]:
                             cur["rms"], cur["ratio"], cur["freq"], cur["x"] = rms, tone[1], tone[0], x
                     elif cur is not None:
                         off_windows += 1
@@ -1747,7 +1758,8 @@ class Monitor:
             freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] else cur["freq"]
             gap = round(cur["t0"] - last_t0, 2) if last_t0 is not None else None
             self.store.beep(cur["wall"], dur, freq, round(cur["rms"]), cur["ratio"], gap)
-            log.info("beep: %.1f s, %d Hz, loudness %d, gap %s s", dur, freq, cur["rms"], gap)
+            log.info("beep: %.2f s, %d Hz (sweep %d -> %d Hz), loudness %d, strength %.1f, gap %s s",
+                     dur, freq, cur.get("f0", freq), cur.get("f1", freq), cur["rms"], cur["ratio"], gap)
         except Exception:
             log.exception("beep log")
 
@@ -2392,7 +2404,7 @@ def make_handler(mon):
                 self._json([dict(zip(("ts", "dur", "freq", "rms", "ratio", "gap"), r))
                             for r in mon.store.beeplog(int(num("limit", 500, 1, 5000)))])
             elif p == "/api/beeps.csv":
-                rows = ["time,seconds_long,pitch_hz,loudness,tone_purity,gap_since_previous_s"]
+                rows = ["time,seconds_long,pitch_hz,loudness,tone_strength,gap_since_previous_s"]
                 for ts, dur, fq, rms, ratio, gap in reversed(mon.store.beeplog(5000)):
                     rows.append("%s,%s,%s,%s,%s,%s" % (
                         time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)), dur, fq, rms, ratio,
