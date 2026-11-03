@@ -129,9 +129,104 @@ Turn Tailscale on at the laptop too (same account), then use `ssh sumit@aedpi`.
 | Beep log as a file (open on the laptop) | `http://aedpi:8080/api/beeps.csv` (dashboard must be on) |
 | Microphone problems | `grep -a "Microphone" ~/aed-monitor/data/aedmon.log \| tail -5` |
 
+**Chirp check, 2 minutes (PI).** Hold the microphone next to the AED. The monitor stops for 2 minutes and starts again. It prints the loud events with their gaps (a real chirp: about every 10 s, pitch rising from about 2100 to 3200 Hz):
+
+```bash
+sudo systemctl stop aed-monitor
+arecord -q -D plughw:1,0 -f S16_LE -r 8000 -c 1 -d 120 -t raw | python3 -c "
+import sys,numpy as np
+x=np.frombuffer(sys.stdin.buffer.read(),dtype='<i2').astype(float)
+n=400;h=np.hanning(n);rows=[]
+for j,i in enumerate(range(0,len(x)-n,n)):
+    w=x[i:i+n]-x[i:i+n].mean();rms=np.sqrt((w*w).mean())
+    sp=np.abs(np.fft.rfft(w*h))**2;k=int(np.argmax(sp[90:176]))+90
+    rows.append((j*0.05,rms,k*8000/n))
+med=float(np.median([r[1] for r in rows]));thr=3*med
+print('median rms',round(med),'| loud = above',round(thr))
+ev=[];cur=None
+for t,a,f in rows:
+    if a>=thr:
+        if cur and t-cur[1]<=0.25: cur[1]=t; cur[2]=max(cur[2],a); cur[3].append(f)
+        else:
+            cur=[t,t,a,[f]]; ev.append(cur)
+prev=None
+for s,e,a,fs in ev:
+    print('at %6.2f s  length %.2f s  rms %6d  pitch %s Hz  gap %s'%(s,e-s+0.05,a,'->'.join(str(int(v)) for v in (fs[0],fs[-1])),'-' if prev is None else '%.1f s'%(s-prev)))
+    prev=s
+print(len(ev),'loud events in',round(len(x)/8000),'s')
+"
+sudo systemctl start aed-monitor
+```
+
+Noise only (5 s, monitor stopped first): `arecord -q -D plughw:1,0 -f S16_LE -r 8000 -c 1 -d 5 -t raw | python3 -c "import sys,numpy as np;x=np.frombuffer(sys.stdin.buffer.read(),dtype='<i2').astype(float);x-=x.mean();print('rms',round(float(np.sqrt((x*x).mean()))),'peak',int(abs(x).max()))"`
+
+Gain and save: `amixer -c 1 sset 'Mic' 25% | tail -1; sudo alsactl store` (25% is the calibrated gain; 0% gives noise about 1200 but a weaker chirp; 100% clips). "Invalid card number 1" = the adapter is not seen: check the plug and `arecord -l; lsusb`.
+
+**Chirp settings on the Pi (PI).** Our calibrated values (same as Settings > Sound):
+
+```bash
+cd ~/aed-monitor && python3 - <<'EOF'
+import json
+p="aedmon_config.json"
+c=json.load(open(p))
+c["audio"].update({"enabled":True,"device":"plughw:1,0","freq_min":1800,"freq_max":3500,"snr":6,"sweep":400,"loud_x":3})
+json.dump(c,open(p,"w"),indent=2)
+print(c["audio"])
+EOF
+sudo systemctl restart aed-monitor
+```
+
+`snr` = how far a tone must stand above the noise (lower = more sensitive, more false beeps); `sweep` = it must rise by this many Hz (0 = off); `loud_x` = it must be this many times louder than the noise floor.
+
 Our AED chirp: about 0.1 s, rising 2100 to 3200 Hz, every 10 s in bursts, then about 30 minutes of silence.
 Quiet room should read rms under 300; ours reads in the thousands (electrical noise of the adapter),
 so keep the microphone a few centimetres from the AED beeper.
+
+## 10a. Camera size and settings in the config file (PI)
+
+| What | Command |
+|---|---|
+| Picture size 320x240 (about 4 times less CPU; then press Auto-find in the dashboard) | `cd ~/aed-monitor && python3 -c "import json;p='aedmon_config.json';c=json.load(open(p));c['camera'].update({'width':320,'height':240});json.dump(c,open(p,'w'),indent=2);print(c['camera'])" && sudo systemctl restart aed-monitor` |
+| Back to 640x480 | same, with `640` and `480` |
+| Show the audio settings | `python3 -c "import json;print(json.load(open('$HOME/aed-monitor/aedmon_config.json'))['audio'])"` |
+
+## 10b. WhatsApp / alerts test (PI)
+
+Status of the WhatsApp channel (does not print the key):
+
+```bash
+python3 -c "
+import json;w=json.load(open('$HOME/aed-monitor/aedmon_config.json'))['alerts']['whatsapp']
+print('enabled:',w.get('enabled'),'| phone:',str(w.get('phone'))[:4]+'****','| key set:',bool(w.get('apikey')))"
+```
+
+Send one test message through CallMeBot and print its answer (the monitor logs "sent" when CallMeBot accepts the request, even if WhatsApp never delivers it):
+
+```bash
+python3 - <<'EOF'
+import json,urllib.request,urllib.parse,re,os
+w=json.load(open(os.path.expanduser('~/aed-monitor/aedmon_config.json')))['alerts']['whatsapp']
+q=urllib.parse.urlencode({"phone":w["phone"],"text":"AED monitor test","apikey":w["apikey"]})
+try:
+    r=urllib.request.urlopen("https://api.callmebot.com/whatsapp.php?"+q,timeout=30)
+    print("HTTP",r.status);print(re.sub(r"<[^>]+>"," ",r.read().decode(errors="replace")).strip()[:400])
+except Exception as e:
+    print("ERROR",e)
+EOF
+```
+
+The WhatsApp channel is built for CallMeBot only. Anantya AI is not connected yet (their API instructions are needed: sending address, login method, template format).
+
+## 10c. CPU load, quick guide (PI)
+
+| What | Command |
+|---|---|
+| Load now | `uptime; top -b -n 1 \| head -12` |
+| Dashboard off first (it adds load) | `python3 ~/aed-monitor/aedmon.py --dashboard off` |
+| Monitor off / on (stops camera, microphone, alerts) | `sudo systemctl stop aed-monitor` / `sudo systemctl start aed-monitor` |
+| Compare with the microphone off | set `"enabled": false` in `audio` (see 10a), restart, wait 3 minutes, measure |
+
+Load below 1 is good, above 2 is overloaded on a 1-core Pi Zero W. A Pi Zero 2 W (4 cores, same camera cable) is the real fix: estimate 15 to 30% of its total capacity instead of 100%.
 
 ## 11. When the Pi is unreachable (SD card in the PC)
 
