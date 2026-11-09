@@ -190,6 +190,23 @@ so keep the microphone a few centimetres from the AED beeper.
 | Back to 640x480 | same, with `640` and `480` |
 | Show the audio settings | `python3 -c "import json;print(json.load(open('$HOME/aed-monitor/aedmon_config.json'))['audio'])"` |
 
+## 10d. Live camera test with full control (PI)
+
+Shows the live picture with a control panel (width, height, ratio, fps, quality, EV, shutter, gain, brightness, contrast,
+saturation, sharpness, white balance, noise reduction, metering, exposure, flip, zoom box, focus). Nothing else runs.
+
+| What | Command |
+|---|---|
+| 1. Free the camera (only one program can use it) | `sudo systemctl stop aed-monitor` |
+| 2. Start the test (15 minutes; `python3 ~/aed-monitor/camtest.py 30` for 30) | `python3 ~/aed-monitor/camtest.py` |
+| 3. Open the address it prints (port 8081), any user name + the printed password | `http://aedpi:8081` |
+| 4. Stop early | `Ctrl+C` |
+| 5. Start the monitor again | `sudo systemctl start aed-monitor` |
+
+In the page: **Apply** restarts the camera with the new values (about 3 s), **Defaults** goes back, **Use these settings in the
+monitor** saves width, height, fps, EV, shutter and flip into `aedmon_config.json` (then restart the monitor).
+A big picture or high fps is heavy for the Pi Zero W; if the camera does not start, press Defaults.
+
 ## 10b. WhatsApp / alerts test (PI)
 
 Status of the WhatsApp channel (does not print the key):

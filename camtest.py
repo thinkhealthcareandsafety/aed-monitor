@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """
-Live camera test for the AED monitor (nothing else runs: no detection, no alerts, no database).
+Live camera test with full control (nothing else runs: no detection, no alerts, no database).
 
     sudo systemctl stop aed-monitor           # the camera can only be used by one program
-    python3 camtest.py                        # 10 minutes, 640x480, 10 fps
-    python3 camtest.py 30 --size 320x240 --fps 15
+    python3 camtest.py                        # 15 minutes
+    python3 camtest.py 30 --port 8081
     sudo systemctl start aed-monitor          # when finished
 
-Open the address it prints (any user name + the printed password). It shows the live picture
-exactly as the monitor sees it (same flip and brightness settings from aedmon_config.json) and
-stops by itself after the given minutes. Only needs python3 and rpicam-apps.
+Open the address it prints (any user name + the printed password). The page shows the live
+picture and a control panel: width, height (any ratio), frames per second, JPEG quality,
+brightness (EV), shutter, gain, brightness, contrast, saturation, sharpness, white balance,
+noise reduction, metering, exposure mode, flip, zoom (crop), focus. Press "Apply" and the
+camera restarts with the new values (about 3 seconds). "Use these settings in the monitor"
+writes width, height, fps, EV, shutter and flip into aedmon_config.json (restart the monitor
+afterwards). The program stops by itself after the given minutes.
+Only needs python3 and rpicam-apps.
 """
 import argparse
 import base64
@@ -25,53 +30,124 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE = b"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>AED camera test</title>
-<body style="margin:0;background:#111;color:#ddd;font:16px sans-serif;text-align:center">
-<p id=t style="margin:8px">Live camera test</p>
-<img src="/stream" style="max-width:100%;border:2px solid #444">
-<p><a style="color:#8cf" href="/snap.jpg" download="aed_snapshot.jpg">Save one photo</a></p>
-<script>
-setInterval(()=>fetch('/info').then(r=>r.json()).then(i=>{
- document.getElementById('t').textContent='Live camera test  |  '+i.fps+' fps  |  '+i.size+'  |  stops in '+i.left+' min'}).catch(()=>{
- document.getElementById('t').textContent='Stopped.'}),2000)
-</script>"""
+CONFIG = os.path.join(HERE, "aedmon_config.json")
+
+CHOICES = {
+    "awb": ["auto", "incandescent", "tungsten", "fluorescent", "indoor", "daylight", "cloudy"],
+    "denoise": ["auto", "off", "cdn_off", "cdn_fast", "cdn_hq"],
+    "metering": ["centre", "spot", "average"],
+    "exposure": ["normal", "sport", "short", "long"],
+    "af": ["none", "auto", "continuous", "manual"],
+}
+# name: (type, min, max)  - checked on the Pi, whatever the page sends
+RANGES = {
+    "width": (int, 64, 4056), "height": (int, 48, 3040), "fps": (int, 1, 60), "quality": (int, 1, 100),
+    "ev": (float, -10, 10), "shutter": (int, 0, 1000000), "gain": (float, 0, 16),
+    "brightness": (float, -1, 1), "contrast": (float, 0, 32), "saturation": (float, 0, 32),
+    "sharpness": (float, 0, 16), "roi_x": (float, 0, 0.95), "roi_y": (float, 0, 0.95),
+    "roi_w": (float, 0.05, 1), "roi_h": (float, 0.05, 1), "lens": (float, 0, 32),
+}
 
 
-def camera_settings():
+def saved_camera():
     try:
-        with open(os.path.join(HERE, "aedmon_config.json")) as f:
+        with open(CONFIG) as f:
             return json.load(f).get("camera", {})
     except (OSError, ValueError):
         return {}
 
 
+def default_params():
+    c = saved_camera()
+    return {"width": 640, "height": 480, "fps": 10, "quality": 60,
+            "ev": float(c.get("ev", -1.0)), "shutter": int(c.get("shutter", 0) or 0), "gain": 0.0,
+            "brightness": 0.0, "contrast": 1.0, "saturation": 1.0, "sharpness": 1.0,
+            "awb": "auto", "denoise": "auto", "metering": "centre", "exposure": "normal",
+            "hflip": bool(c.get("flip", True)), "vflip": bool(c.get("flip", True)),
+            "roi_x": 0.0, "roi_y": 0.0, "roi_w": 1.0, "roi_h": 1.0,
+            "af": "none", "lens": 0.0}
+
+
+def clean(raw, base):
+    """Check every value sent by the page. Returns (params, error)."""
+    p = dict(base)
+    for k, (typ, lo, hi) in RANGES.items():
+        if k in raw:
+            try:
+                v = typ(float(raw[k]))
+            except (TypeError, ValueError):
+                return None, "%s must be a number" % k
+            if not lo <= v <= hi:
+                return None, "%s must be between %g and %g" % (k, lo, hi)
+            p[k] = v
+    for k, opts in CHOICES.items():
+        if k in raw:
+            if raw[k] not in opts:
+                return None, "%s must be one of: %s" % (k, ", ".join(opts))
+            p[k] = raw[k]
+    for k in ("hflip", "vflip"):
+        if k in raw:
+            p[k] = bool(raw[k])
+    p["width"] -= p["width"] % 2
+    p["height"] -= p["height"] % 2
+    if p["roi_x"] + p["roi_w"] > 1.0001 or p["roi_y"] + p["roi_h"] > 1.0001:
+        return None, "zoom box goes outside the picture (x + width and y + height must be at most 1)"
+    return p, None
+
+
+def build_cmd(p):
+    cmd = ["rpicam-vid", "-t", "0", "-n", "--width", str(p["width"]), "--height", str(p["height"]),
+           "--framerate", str(p["fps"]), "--codec", "mjpeg", "--quality", str(p["quality"]),
+           "--ev", str(p["ev"]), "--brightness", str(p["brightness"]), "--contrast", str(p["contrast"]),
+           "--saturation", str(p["saturation"]), "--sharpness", str(p["sharpness"]),
+           "--awb", p["awb"], "--denoise", p["denoise"], "--metering", p["metering"],
+           "--exposure", p["exposure"], "-o", "-"]
+    if p["shutter"]:
+        cmd += ["--shutter", str(p["shutter"])]
+    if p["gain"]:
+        cmd += ["--gain", str(p["gain"])]
+    if p["hflip"]:
+        cmd.append("--hflip")
+    if p["vflip"]:
+        cmd.append("--vflip")
+    if (p["roi_x"], p["roi_y"], p["roi_w"], p["roi_h"]) != (0.0, 0.0, 1.0, 1.0):
+        cmd += ["--roi", "%g,%g,%g,%g" % (p["roi_x"], p["roi_y"], p["roi_w"], p["roi_h"])]
+    if p["af"] == "manual":
+        cmd += ["--autofocus-mode", "manual", "--lens-position", str(p["lens"])]
+    elif p["af"] in ("auto", "continuous"):
+        cmd += ["--autofocus-mode", p["af"]]
+    return cmd
+
+
 class Camera:
     """Runs rpicam-vid (MJPEG) and keeps the newest complete JPEG picture."""
 
-    def __init__(self, width, height, fps, quality):
-        c = camera_settings()
-        cmd = ["rpicam-vid", "-t", "0", "-n", "--width", str(width), "--height", str(height),
-               "--framerate", str(fps), "--codec", "mjpeg", "--quality", str(quality),
-               "--ev", str(c.get("ev", -1.0)), "-o", "-"]
-        if c.get("flip", True):
-            cmd += ["--hflip", "--vflip"]
-        if c.get("shutter"):
-            cmd += ["--shutter", str(int(c["shutter"]))]
-        self.cmd = cmd
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.frame, self.seq, self.fps = None, 0, 0.0
+    def __init__(self, params):
+        self.params = params
+        self.cmd = build_cmd(params)
+        self.err = ""
+        self.frame, self.seq, self.fps, self.kb = None, 0, 0.0, 0
         self.cond = threading.Condition()
+        self.proc = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._errors, daemon=True).start()
+
+    def _errors(self):
+        try:
+            data = self.proc.stderr.read()
+        except (OSError, ValueError):
+            return
+        lines = [l for l in data.decode("utf-8", "replace").splitlines() if "ERROR" in l or "error" in l]
+        self.err = " | ".join(l.strip() for l in lines[-3:])[:300]
 
     def _read(self):
         buf, n, t0 = b"", 0, time.time()
         while True:
-            chunk = self.proc.stdout.read1(65536)     # whatever has arrived (read() would wait for 64 KB)
+            chunk = self.proc.stdout.read1(65536)    # whatever has arrived (read() would wait for 64 KB)
             if not chunk:
                 break
             buf += chunk
-            while True:                       # a JPEG starts with FFD8 and ends with FFD9
+            while True:                               # a JPEG starts with FFD8 and ends with FFD9
                 a = buf.find(b"\xff\xd8")
                 if a < 0:
                     buf = b""
@@ -82,12 +158,12 @@ class Camera:
                     break
                 jpg, buf = buf[a:b + 2], buf[b + 2:]
                 with self.cond:
-                    self.frame, self.seq = jpg, self.seq + 1
+                    self.frame, self.seq, self.kb = jpg, self.seq + 1, round(len(jpg) / 1024)
                     self.cond.notify_all()
                 n += 1
                 if time.time() - t0 >= 2:
                     self.fps, n, t0 = round(n / (time.time() - t0), 1), 0, time.time()
-        with self.cond:                       # camera program ended
+        with self.cond:                               # camera program ended
             self.frame = None
             self.cond.notify_all()
 
@@ -101,10 +177,121 @@ class Camera:
                 self.proc.wait(5)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+        with self.cond:
+            self.cond.notify_all()
 
 
-def make_handler(cam, password, size, end_time):
+class State:
+    def __init__(self, params, end_time):
+        self.lock = threading.Lock()
+        self.cam = Camera(params)
+        self.end_time = end_time
+
+    def apply(self, params):
+        with self.lock:
+            self.cam.stop()
+            time.sleep(1)                             # let the camera be released
+            self.cam = Camera(params)
+        time.sleep(2.5)
+        return self.cam
+
+
+def info(state):
+    c = state.cam
+    return {"alive": c.alive(), "fps": c.fps, "kb": c.kb, "error": c.err, "cmd": " ".join(c.cmd),
+            "params": c.params, "left": max(0, round((state.end_time - time.time()) / 60, 1))}
+
+
+def save_to_monitor(p):
+    try:
+        with open(CONFIG) as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return "aedmon_config.json was not found or is not readable (start the monitor once first)."
+    cam = cfg.setdefault("camera", {})
+    cam.update({"width": p["width"], "height": p["height"], "fps": p["fps"], "ev": p["ev"],
+                "shutter": p["shutter"], "flip": bool(p["hflip"] and p["vflip"])})
+    tmp = CONFIG + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cfg, f, indent=2)
+    os.replace(tmp, CONFIG)
+    note = ""
+    if p["hflip"] != p["vflip"]:
+        note = " (the monitor flips both ways or not at all, so flip was saved as off)"
+    return "ok" + note
+
+
+PAGE = b"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>AED camera test</title>
+<style>
+body{margin:0;background:#111;color:#ddd;font:15px sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:12px;padding:10px}
+.pic{flex:1 1 420px;text-align:center}.pic img{max-width:100%;border:2px solid #444;background:#000}
+.ctl{flex:1 1 340px;max-width:520px}
+fieldset{border:1px solid #444;margin:0 0 8px;padding:6px 10px}legend{color:#8cf}
+label{display:inline-block;margin:3px 10px 3px 0;white-space:nowrap}
+input[type=number]{width:72px;background:#222;color:#eee;border:1px solid #555;padding:2px}
+select{background:#222;color:#eee;border:1px solid #555;padding:2px}
+button{background:#2a6;color:#fff;border:0;padding:8px 14px;margin:3px 4px 3px 0;font-size:15px;border-radius:4px}
+button.g{background:#555}
+#msg{min-height:1.4em;color:#fc6}#st{color:#9d9}small{color:#999}code{word-break:break-all;color:#aaa;font-size:12px}
+</style>
+<body><div class=wrap>
+<div class=pic><div id=st>Starting...</div><img id=im alt="live picture"><br>
+<a style="color:#8cf" href="/snap.jpg" download="aed_snapshot.jpg">Save one photo</a>
+<p><small>Command:</small><br><code id=cmd></code></p></div>
+<div class=ctl>
+<fieldset><legend>Size</legend>
+<select id=preset><option value="">Presets (width x height)</option>
+<option>320x240</option><option>640x480</option><option>800x600</option><option>1024x768</option>
+<option>640x360</option><option>1280x720</option><option>1920x1080</option><option>1640x1232</option><option>3280x2464</option></select>
+<br><label>Width <input type=number id=width></label><label>Height <input type=number id=height></label>
+<small id=ratio></small><br>
+<label>Frames/s <input type=number id=fps></label><label>JPEG quality <input type=number id=quality></label></fieldset>
+<fieldset><legend>Light</legend>
+<label>EV <input type=number step=0.1 id=ev></label><label>Shutter us (0 auto) <input type=number id=shutter></label>
+<label>Gain (0 auto) <input type=number step=0.5 id=gain></label><br>
+<label>Brightness <input type=number step=0.1 id=brightness></label><label>Contrast <input type=number step=0.1 id=contrast></label>
+<label>Saturation <input type=number step=0.1 id=saturation></label><label>Sharpness <input type=number step=0.1 id=sharpness></label></fieldset>
+<fieldset><legend>Colour and quality</legend>
+<label>White balance <select id=awb></select></label><label>Noise reduction <select id=denoise></select></label><br>
+<label>Metering <select id=metering></select></label><label>Exposure <select id=exposure></select></label></fieldset>
+<fieldset><legend>Flip and zoom</legend>
+<label><input type=checkbox id=hflip> Flip left-right</label><label><input type=checkbox id=vflip> Flip up-down</label><br>
+<small>Zoom box (0 to 1): </small><label>x <input type=number step=0.05 id=roi_x></label><label>y <input type=number step=0.05 id=roi_y></label>
+<label>w <input type=number step=0.05 id=roi_w></label><label>h <input type=number step=0.05 id=roi_h></label></fieldset>
+<fieldset><legend>Focus (only cameras with autofocus)</legend>
+<label>Mode <select id=af></select></label><label>Lens position <input type=number step=0.5 id=lens></label></fieldset>
+<button id=apply>Apply</button><button class=g id=reset>Defaults</button>
+<button class=g id=save>Use these settings in the monitor</button>
+<div id=msg></div></div></div>
+<script>
+const $=id=>document.getElementById(id),F=['width','height','fps','quality','ev','shutter','gain','brightness','contrast','saturation','sharpness','roi_x','roi_y','roi_w','roi_h','lens'],
+S=['awb','denoise','metering','exposure','af'],C=['hflip','vflip'],H={'Content-Type':'application/json','X-AED':'1'};
+function fill(p){F.forEach(k=>$(k).value=p[k]);S.forEach(k=>$(k).value=p[k]);C.forEach(k=>$(k).checked=!!p[k]);ratio()}
+function read(){const o={};F.forEach(k=>o[k]=$(k).value);S.forEach(k=>o[k]=$(k).value);C.forEach(k=>o[k]=$(k).checked);return o}
+function ratio(){const w=+$('width').value,h=+$('height').value;if(w&&h){const g=(a,b)=>b?g(b,a%b):a,d=g(w,h);$('ratio').textContent=' ratio '+(w/d)+':'+(h/d)+' ('+(w/h).toFixed(2)+')'}}
+$('width').oninput=$('height').oninput=ratio;
+$('preset').onchange=e=>{if(e.target.value){const[a,b]=e.target.value.split('x');$('width').value=a;$('height').value=b;ratio()}};
+function reload(){$('im').src='/stream?t='+Date.now()}
+async function post(url,body){const r=await fetch(url,{method:'POST',headers:H,body:JSON.stringify(body||{})});return r.json()}
+$('apply').onclick=async()=>{$('msg').textContent='Restarting the camera...';const j=await post('/api/params',read());
+ $('msg').textContent=j.error?j.error:'Applied.';reload()};
+$('reset').onclick=async()=>{$('msg').textContent='Restarting the camera...';const j=await post('/api/params',{reset:true});
+ $('msg').textContent=j.error||'Defaults applied.';if(j.params)fill(j.params);reload()};
+$('save').onclick=async()=>{const j=await post('/api/save',read());$('msg').textContent=j.error?j.error:'Saved ('+j.result+'). Now start or restart the monitor: sudo systemctl start aed-monitor'};
+async function tick(){try{const i=await(await fetch('/info')).json();
+ $('st').textContent=(i.alive?'Live  |  ':'CAMERA STOPPED  |  ')+i.fps+' fps  |  '+i.params.width+'x'+i.params.height+'  |  '+i.kb+' KB/picture  |  stops in '+i.left+' min'+(i.error?'  |  '+i.error:'');
+ $('cmd').textContent=i.cmd}catch(e){$('st').textContent='Stopped.'}}
+(async()=>{const m=await(await fetch('/api/choices')).json();
+ for(const k of S){$(k).innerHTML=m[k].map(v=>'<option>'+v+'</option>').join('')}
+ const i=await(await fetch('/info')).json();fill(i.params);reload();tick();setInterval(tick,2000)})();
+</script>"""
+
+
+def make_handler(state, password):
     expected = base64.b64encode(b"x:" + password.encode()).decode()
+    defaults = default_params()
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -116,16 +303,18 @@ def make_handler(cam, password, size, end_time):
 
         def _ok(self):
             h = self.headers.get("Authorization", "")
-            given = h[6:] if h.startswith("Basic ") else ""
-            try:                              # any user name, only the password counts
-                given = base64.b64encode(
-                    b"x:" + base64.b64decode(given).decode("utf-8", "replace").split(":", 1)[1].encode()).decode()
-            except (ValueError, IndexError):
-                given = ""
+            given = ""
+            if h.startswith("Basic "):
+                try:                              # any user name, only the password counts
+                    given = base64.b64encode(
+                        b"x:" + base64.b64decode(h[6:]).decode("utf-8", "replace").split(":", 1)[1].encode()).decode()
+                except (ValueError, IndexError):
+                    given = ""
             if hmac.compare_digest(given, expected):
                 return True
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="AED camera test"')
+            self.send_header("Content-Length", "0")
             self.end_headers()
             return False
 
@@ -133,12 +322,15 @@ def make_handler(cam, password, size, end_time):
             try:
                 if not self._ok():
                     return
-                if self.path == "/":
+                p = self.path.split("?")[0]
+                if p == "/":
                     self._send(200, "text/html; charset=utf-8", PAGE)
-                elif self.path == "/info":
-                    self._send(200, "application/json", json.dumps(
-                        {"fps": cam.fps, "size": size, "left": max(0, round((end_time - time.time()) / 60, 1))}).encode())
-                elif self.path.startswith("/snap.jpg"):
+                elif p == "/info":
+                    self._json(info(state))
+                elif p == "/api/choices":
+                    self._json(CHOICES)
+                elif p == "/snap.jpg":
+                    cam = state.cam
                     with cam.cond:
                         cam.cond.wait_for(lambda: cam.frame is not None, 5)
                         jpg = cam.frame
@@ -146,12 +338,49 @@ def make_handler(cam, password, size, end_time):
                         self._send(503, "text/plain", b"no picture yet")
                     else:
                         self._send(200, "image/jpeg", jpg)
-                elif self.path.startswith("/stream"):
+                elif p == "/stream":
                     self._stream()
                 else:
                     self._send(404, "text/plain", b"not found")
             except (BrokenPipeError, ConnectionResetError, TimeoutError):
                 pass
+
+        def do_POST(self):
+            try:
+                if not self._ok():
+                    return
+                if self.headers.get("X-AED") != "1":
+                    self._send(403, "text/plain", b"forbidden")
+                    return
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                try:
+                    raw = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+                    if not isinstance(raw, dict):
+                        raise ValueError
+                except ValueError:
+                    self._json({"error": "bad request"})
+                    return
+                if self.path == "/api/params":
+                    if raw.get("reset"):
+                        p, err = dict(defaults), None
+                    else:
+                        p, err = clean(raw, state.cam.params)
+                    if err:
+                        self._json({"error": err})
+                        return
+                    cam = state.apply(p)
+                    self._json({"params": cam.params, "error": "" if cam.alive() else
+                                "The camera did not start with these values. " + (cam.err or "Try smaller values.")})
+                elif self.path == "/api/save":
+                    p, err = clean(raw, state.cam.params)
+                    self._json({"error": err} if err else {"result": save_to_monitor(p)})
+                else:
+                    self._send(404, "text/plain", b"not found")
+            except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                pass
+
+        def _json(self, obj):
+            self._send(200, "application/json", json.dumps(obj).encode())
 
         def _send(self, code, ctype, body):
             self.send_response(code)
@@ -166,13 +395,13 @@ def make_handler(cam, password, size, end_time):
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            last = 0
-            while time.time() < end_time:
+            cam, last = state.cam, 0
+            while time.time() < state.end_time:
                 with cam.cond:
                     cam.cond.wait_for(lambda: cam.seq != last or not cam.alive(), 5)
                     jpg, last = cam.frame, cam.seq
-                if jpg is None:
-                    break
+                if jpg is None or cam is not state.cam:
+                    break                             # camera restarted: the page reconnects
                 self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg)
                                  + jpg + b"\r\n")        # one write per picture (no 40 ms delay)
     return H
@@ -188,18 +417,10 @@ def addresses():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Live camera test (nothing else runs)")
-    ap.add_argument("minutes", nargs="?", type=float, default=10, help="stop after this many minutes (default 10)")
-    ap.add_argument("--size", default="640x480", help="picture size, e.g. 640x480 or 320x240")
-    ap.add_argument("--fps", type=int, default=10, help="pictures per second (default 10)")
-    ap.add_argument("--quality", type=int, default=60, help="JPEG quality 1-100 (default 60)")
+    ap = argparse.ArgumentParser(description="Live camera test with full control (nothing else runs)")
+    ap.add_argument("minutes", nargs="?", type=float, default=15, help="stop after this many minutes (default 15)")
     ap.add_argument("--port", type=int, default=8081)
     a = ap.parse_args()
-    try:
-        w, h = (int(v) for v in a.size.lower().split("x"))
-    except ValueError:
-        sys.exit("--size must look like 640x480")
-    w, h = w - w % 64, h - h % 16
 
     try:
         busy = subprocess.run(["systemctl", "is-active", "--quiet", "aed-monitor"]).returncode == 0
@@ -211,35 +432,34 @@ def main():
                  "and start it again afterwards:\n"
                  "  sudo systemctl start aed-monitor")
 
+    end_time = time.time() + a.minutes * 60
     try:
-        cam = Camera(w, h, a.fps, a.quality)
+        state = State(default_params(), end_time)
     except FileNotFoundError:
         sys.exit("rpicam-vid is not installed (sudo apt install -y rpicam-apps).")
     time.sleep(3)
-    if not cam.alive():
-        sys.exit("The camera did not start. Check the ribbon cable: rpicam-hello --list-cameras")
+    if not state.cam.alive():
+        sys.exit("The camera did not start. Check the ribbon cable: rpicam-hello --list-cameras\n" + state.cam.err)
 
     password = secrets.token_urlsafe(6)
-    end_time = time.time() + a.minutes * 60
-    size = "%dx%d" % (w, h)
-    srv = http.server.ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(cam, password, size, end_time))
+    srv = http.server.ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(state, password))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
-    print("Live camera test for %g minutes (%s, %d fps). Open one of:" % (a.minutes, size, a.fps))
+    print("Live camera test for %g minutes. Open one of:" % a.minutes)
     print("  http://%s:%d" % (socket.gethostname(), a.port))
     for ip in addresses():
         print("  http://%s:%d" % (ip, a.port))
     print("User name: anything.  Password: %s" % password)
     print("Press Ctrl+C to stop. Afterwards: sudo systemctl start aed-monitor")
     try:
-        while time.time() < end_time and cam.alive():
+        while time.time() < end_time:
             time.sleep(1)
     except KeyboardInterrupt:
         pass
     finally:
         srv.shutdown()
-        cam.stop()
+        state.cam.stop()
     print("Stopped. Start the monitor again:  sudo systemctl start aed-monitor")
 
 
