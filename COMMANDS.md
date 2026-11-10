@@ -169,7 +169,7 @@ cd ~/aed-monitor && python3 - <<'EOF'
 import json
 p="aedmon_config.json"
 c=json.load(open(p))
-c["audio"].update({"enabled":True,"device":"plughw:1,0","freq_min":1800,"freq_max":3150,"snr":6,"sweep":300,"loud_x":1.8,"max_len":0.4})
+c["audio"].update({"enabled":True,"device":"plughw:1,0","freq_min":1800,"freq_max":3150,"snr":6,"sweep":300,"loud_x":1.5,"max_len":0.4})
 json.dump(c,open(p,"w"),indent=2)
 print(c["audio"])
 EOF

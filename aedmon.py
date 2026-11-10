@@ -116,7 +116,7 @@ DEFAULT_CONFIG = {
         "refind_after": 60,       # seconds of "no flash" before searching
     },
     "audio": {"enabled": False, "device": "default", "freq_min": 1800,
-              "freq_max": 3150, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 300, "loud_x": 1.8, "max_len": 0.4,
+              "freq_max": 3150, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 300, "loud_x": 1.5, "max_len": 0.4,
               "beeps_for_alert": 2},
     "alerts": {
         "min_level": "warning",   # warning or critical
@@ -1652,7 +1652,9 @@ class Monitor:
                 self.audio_restart.wait(5)
                 continue
             rate, n = 8000, (400 if np else 800)
-            win = n / rate
+            win = n / rate                      # length of one analysed slice (50 ms)
+            hop = n // 2 if np else n           # numpy: a new slice every 25 ms (50% overlap), so a 0.1 s chirp
+            hop_s = hop / rate                  # always lies completely inside at least one slice
             hann = np.hanning(n) if np else None
             lo, hi = sorted((a["freq_min"], a["freq_max"]))
             freqs = list(range(lo, hi + 1, 250)) or [2000]
@@ -1670,14 +1672,21 @@ class Monitor:
                 floor = None        # slow average of the microphone's own loudness (rms)
                 bg = None           # slow average of the band spectrum = the microphone's own noise
                 self.clear_notice("mic")
+                prev, tn = None, 0.0            # previous half slice, and the audio clock (seconds of sound read)
                 while not self.audio_restart.is_set():
-                    raw = proc.stdout.read(2 * n)
-                    if len(raw) < 2 * n:
+                    raw = proc.stdout.read(2 * hop)
+                    if len(raw) < 2 * hop:
                         self.set_notice("mic", "warning", "Microphone stopped",
                                         "No sound from device '%s'. Check the USB microphone." % a["device"])
                         break
+                    tn += hop_s
                     if np:
-                        x = np.frombuffer(raw, dtype="<i2").astype(np.float64)
+                        fresh = np.frombuffer(raw, dtype="<i2")
+                        if prev is None:
+                            prev = fresh
+                            continue
+                        x = np.concatenate((prev, fresh)).astype(np.float64)
+                        prev = fresh
                         x -= x.mean()
                         energy = float(x @ x)
                     else:
@@ -1707,9 +1716,9 @@ class Monitor:
                             # louder than the noise floor (ours: 19000 against 1200; false beeps were 900-1600).
                             on = ratio >= 0.7 * a.get("snr", 6) and rms >= a.get("loud_x", 3) * floor
                             if not on:
-                                floor = 0.995 * floor + 0.005 * rms
+                                floor = 0.9975 * floor + 0.0025 * rms
                             if not on:
-                                bg = 0.97 * bg + 0.03 * band      # learn the noise only when no chirp
+                                bg = 0.985 * bg + 0.015 * band    # learn the noise only when no chirp
                     elif rms >= a["min_rms"]:
                         best, bf = 0.0, 0
                         for fq, c in coefs:
@@ -1728,18 +1737,18 @@ class Monitor:
                     if on:
                         off_windows = 0
                         if cur is None:
-                            cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0,
+                            cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0, "a0": tn - win,
                                    "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0],
                                    "snr": a.get("snr", 6), "sweep": a.get("sweep", 400),
                                    "max_len": a.get("max_len", 0.6)}
-                        cur["t1"], cur["f1"] = t_now, tone[0]
+                        cur["t1"], cur["a1"], cur["f1"] = t_now, tn, tone[0]
                         if tone[1] >= cur["ratio"]:
                             cur["rms"], cur["ratio"], cur["freq"], cur["x"] = rms, tone[1], tone[0], x
                     elif cur is not None:
                         off_windows += 1
-                        if off_windows * win >= 0.2:    # 0.2 s of quiet ends the beep
+                        if off_windows * hop_s >= 0.2:    # 0.2 s of quiet ends the beep
                             if self._log_beep(cur, last_beep_t, rate):
-                                last_beep_t = cur["t0"]
+                                last_beep_t = cur["a0"]
                                 if np:
                                     self.beeps.append(cur["t0"])
                             cur, off_windows = None, 0
@@ -1773,13 +1782,13 @@ class Monitor:
         With numpy a chirp must be strong, short and sweep upwards (our AED: 2100 -> 3200 Hz in ~0.1 s);
         random noise rarely does that. Returns True when it was accepted."""
         try:
-            dur = round(cur["t1"] - cur["t0"], 2)
+            dur = round(cur["a1"] - cur["a0"], 2)       # on the audio clock (the sound's own time)
             if np:
                 rise = cur.get("f1", 0) - cur.get("f0", 0)
                 if cur["ratio"] < cur["snr"] or dur > cur["max_len"] or (cur["sweep"] and rise < cur["sweep"]):
                     return False
             freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] is not None else cur["freq"]
-            gap = round(cur["t0"] - last_t0, 2) if last_t0 is not None else None
+            gap = round(cur["a0"] - last_t0, 2) if last_t0 is not None else None
             self.store.beep(cur["wall"], dur, freq, round(cur["rms"]), cur["ratio"], gap)
             log.info("beep: %.2f s, %d Hz (sweep %d -> %d Hz), loudness %d, strength %.1f, gap %s s",
                      dur, freq, cur.get("f0", freq), cur.get("f1", freq), cur["rms"], cur["ratio"], gap)

@@ -92,7 +92,7 @@ amixer -c 1 sset 'Mic' 25%          # gain; 100% clips, our adapter is noisy
 Settings > Sound: **Listen for beeps** on, **ALSA device** `plughw:1,0` (see `arecord -l`; `default`
 does not work on our Pi), lowest/highest tone `1800` / `3150` Hz, **Chirp strength above noise** `6`
 (lower = more sensitive but more false beeps; with numpy only). A chirp must also rise by `300` Hz (`sweep`),
-be `1.8` times louder than the learned microphone noise (`loud_x`) and last at most `0.4` s (`max_len`).
+be `1.5` times louder than the learned microphone noise (`loud_x`) and last at most `0.4` s (`max_len`).
 These are the calibrated defaults. Re-measure with `python3 beepcal.py` (COMMANDS.md, section 10e) after
 changing the microphone, its position or the gain. Put the microphone a few centimetres from the AED beeper:
 a loud chirp matters more than any setting. A noisy USB sound adapter (rms in the thousands in a quiet room)
