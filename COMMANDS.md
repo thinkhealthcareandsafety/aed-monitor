@@ -200,6 +200,16 @@ strength, rise, loudness, longest beep) and the expected false beeps per hour. I
 The event list is saved in `~/aed-monitor/data/beepcal_*.csv`. Above 20 minutes it records at 8 kHz (about 58 MB per hour in `data/`, deleted afterwards unless `--keep`).
 "No regular beep found" means the AED was silent during the recording or the microphone is too far away.
 
+## 10f. Beep report: bursts and missed beeps (PI)
+
+Reads the beep log and shows, per burst, how many beeps were logged and how many were missed (a gap of 20 s or 30 s where the beat is 10 s).
+Beeps missed at the start or end of a burst are an estimate (it assumes every burst is as long as the longest).
+
+| What | Command |
+|---|---|
+| Last 2 days | `python3 ~/aed-monitor/beepreport.py` |
+| Last 7 days, and save a CSV file in `data/` | `python3 ~/aed-monitor/beepreport.py --days 7 --csv` |
+
 ## 10a. Camera size and settings in the config file (PI)
 
 | What | Command |
