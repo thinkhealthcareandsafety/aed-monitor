@@ -169,16 +169,16 @@ cd ~/aed-monitor && python3 - <<'EOF'
 import json
 p="aedmon_config.json"
 c=json.load(open(p))
-c["audio"].update({"enabled":True,"device":"plughw:1,0","freq_min":1800,"freq_max":3150,"snr":6,"sweep":300,"loud_x":1.8,"max_len":0.4})
+c["audio"].update({"enabled":True,"device":"plughw:1,0","freq_min":1800,"freq_max":3500,"snr":6,"sweep":400,"loud_x":3})
 json.dump(c,open(p,"w"),indent=2)
 print(c["audio"])
 EOF
 sudo systemctl restart aed-monitor
 ```
 
-`snr` = how far a tone must stand above the noise (lower = more sensitive, more false beeps); `sweep` = it must rise by this many Hz (0 = off); `loud_x` = it must be this many times louder than the noise floor; `max_len` = longest beep in seconds. These values come from `beepcal.py` on our AED (chirp 2120 to 2760 Hz, 0.1 to 0.15 s, every 10 s, 2.5 to 4 times the noise).
+`snr` = how far a tone must stand above the noise (lower = more sensitive, more false beeps); `sweep` = it must rise by this many Hz (0 = off); `loud_x` = it must be this many times louder than the noise floor.
 
-Our AED chirp (measured with beepcal.py): about 0.1 to 0.15 s, rising 2120 to 2760 Hz, every 10.0 s in bursts, then a long silence.
+Our AED chirp: about 0.1 s, rising 2100 to 3200 Hz, every 10 s in bursts, then about 30 minutes of silence.
 Quiet room should read rms under 300; ours reads in the thousands (electrical noise of the adapter),
 so keep the microphone a few centimetres from the AED beeper.
 
