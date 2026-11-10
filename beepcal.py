@@ -152,8 +152,9 @@ def analyse(pcm, lo=800, hi=None):
         w = pcm.get(c * n, m * n).reshape(m, n)
         w = w - w.mean(axis=1, keepdims=True)
         band = (np.abs(np.fft.rfft(w * hann, axis=1)) ** 2)[:, k0:k1]
-        if bg is None:
-            bg = np.median(band[:min(m, 200)], axis=0) + 1e-9
+        if bg is None:      # the usual noise: median of the whole first piece (a silent start cannot spoil it)
+            bg = np.median(band, axis=0)
+            bg = np.maximum(bg, 1e-3 * float(band.mean()) + 1e-9)
         for i in range(m):
             k = int(np.argmax(band[i]))
             a0, a1 = max(k - 2, 0), k + 3
@@ -162,7 +163,7 @@ def analyse(pcm, lo=800, hi=None):
             pk[g] = (k0 + k) * rate / n
             cand[g] = ratio[g] >= 5 and rms[g] >= 1.5 * floor
             if not cand[g]:
-                bg = 0.97 * bg + 0.03 * band[i]
+                bg = np.maximum(0.97 * bg + 0.03 * band[i], 1e-3 * float(bg.mean()))
     events, i = [], 0
     while i < nwin:
         if not cand[i]:
