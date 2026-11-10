@@ -78,8 +78,9 @@ The USB microphone listens all the time and every beep or chirp is stored: time,
 loudness and the gap since the previous beep (90 days). See the **Beeps heard** card on the
 Overview page, or download `http://aedpi:8080/api/beeps.csv`.
 
-Measured on our Defibtech DDU-100 (needs-attention state): a ~0.1 s chirp rising from about
-2100 to 3200 Hz, every 10 s, in bursts; then silence for about 30 minutes; then it starts again.
+Measured on our Defibtech DDU-100 (needs-attention state, `beepcal.py` on the real AED): a chirp of 0.1 to 0.15 s
+rising from about 2120 to 2760 Hz, every 10.0 s, in bursts (one burst of at least 40 s, then a long silence). The chirp is
+weak: only 2.5 to 4 times louder than the microphone noise, so the microphone must sit a few centimetres from the beeper.
 
 Set-up (once):
 

@@ -116,7 +116,7 @@ DEFAULT_CONFIG = {
         "refind_after": 60,       # seconds of "no flash" before searching
     },
     "audio": {"enabled": False, "device": "default", "freq_min": 1800,
-              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 400, "loud_x": 3, "max_len": 0.6,
+              "freq_max": 3150, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 300, "loud_x": 1.8, "max_len": 0.4,
               "beeps_for_alert": 2},
     "alerts": {
         "min_level": "warning",   # warning or critical
