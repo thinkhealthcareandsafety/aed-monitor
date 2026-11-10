@@ -78,8 +78,9 @@ The USB microphone listens all the time and every beep or chirp is stored: time,
 loudness and the gap since the previous beep (90 days). See the **Beeps heard** card on the
 Overview page, or download `http://aedpi:8080/api/beeps.csv`.
 
-Measured on our Defibtech DDU-100 (needs-attention state): a ~0.1 s chirp rising from about
-2100 to 3200 Hz, every 10 s, in bursts; then silence for about 30 minutes; then it starts again.
+Measured on our Defibtech DDU-100 (needs-attention state, `beepcal.py` on the real AED): a chirp of 0.1 to 0.15 s
+rising from about 2120 to 2760 Hz, every 10.0 s, in bursts (one burst of at least 40 s, then a long silence). The chirp is
+weak: only 2.5 to 4 times louder than the microphone noise, so the microphone must sit a few centimetres from the beeper.
 
 Set-up (once):
 
@@ -89,12 +90,13 @@ amixer -c 1 sset 'Mic' 25%          # gain; 100% clips, our adapter is noisy
 ```
 
 Settings > Sound: **Listen for beeps** on, **ALSA device** `plughw:1,0` (see `arecord -l`; `default`
-does not work on our Pi), lowest/highest tone `1800` / `3500` Hz, **Chirp strength above noise** `6`
-(lower = more sensitive but more false beeps; with numpy only). A chirp must also rise by 400 Hz
-(`sweep`) and be 3 times louder than the microphone's own noise (`loud_x`; ours: chirp about 19000, noise
-about 1200). Mic gain 0% (`amixer -c 1 sset 'Mic' 0%` then `sudo alsactl store`) gives noise about 1200 instead of 16000. Put the microphone a few
-centimetres from the AED beeper: a loud chirp matters more than any setting. A noisy USB sound
-adapter (rms in the thousands in a quiet room) hides the chirp; try a powered hub or another adapter.
+does not work on our Pi), lowest/highest tone `1800` / `3150` Hz, **Chirp strength above noise** `6`
+(lower = more sensitive but more false beeps; with numpy only). A chirp must also rise by `300` Hz (`sweep`),
+be `1.8` times louder than the learned microphone noise (`loud_x`) and last at most `0.4` s (`max_len`).
+These are the calibrated defaults. Re-measure with `python3 beepcal.py` (COMMANDS.md, section 10e) after
+changing the microphone, its position or the gain. Put the microphone a few centimetres from the AED beeper:
+a loud chirp matters more than any setting. A noisy USB sound adapter (rms in the thousands in a quiet room)
+hides the chirp; try a powered hub or another adapter.
 
 ## Updating (only when you ask)
 
