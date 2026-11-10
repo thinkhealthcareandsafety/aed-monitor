@@ -116,7 +116,7 @@ DEFAULT_CONFIG = {
         "refind_after": 60,       # seconds of "no flash" before searching
     },
     "audio": {"enabled": False, "device": "default", "freq_min": 1800,
-              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 400, "loud_x": 3,
+              "freq_max": 3500, "tone_ratio": 0.5, "min_rms": 300, "snr": 6, "sweep": 400, "loud_x": 3, "max_len": 0.6,
               "beeps_for_alert": 2},
     "alerts": {
         "min_level": "warning",   # warning or critical
@@ -145,7 +145,7 @@ RANGES = {
     "detection.confirm_seconds": (0, 600), "detection.find_seconds": (6, 120),
     "detection.refind_after": (10, 3600),
     "audio.freq_min": (200, 3900), "audio.freq_max": (200, 3900),
-    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.sweep": (0, 2000), "audio.loud_x": (1, 50), "audio.min_rms": (1, 30000),
+    "audio.tone_ratio": (0.05, 1), "audio.snr": (1.5, 200), "audio.sweep": (0, 2000), "audio.loud_x": (1, 50), "audio.max_len": (0.1, 5), "audio.min_rms": (1, 30000),
     "audio.beeps_for_alert": (1, 100),
     "alerts.repeat_hours": (0, 168), "alerts.heartbeat_hour": (-1, 23),
     "alerts.max_per_hour": (1, 120), "alerts.email.port": (1, 65535),
@@ -1730,7 +1730,8 @@ class Monitor:
                         if cur is None:
                             cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0,
                                    "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0],
-                                   "snr": a.get("snr", 6), "sweep": a.get("sweep", 400)}
+                                   "snr": a.get("snr", 6), "sweep": a.get("sweep", 400),
+                                   "max_len": a.get("max_len", 0.6)}
                         cur["t1"], cur["f1"] = t_now, tone[0]
                         if tone[1] >= cur["ratio"]:
                             cur["rms"], cur["ratio"], cur["freq"], cur["x"] = rms, tone[1], tone[0], x
@@ -1775,7 +1776,7 @@ class Monitor:
             dur = round(cur["t1"] - cur["t0"], 2)
             if np:
                 rise = cur.get("f1", 0) - cur.get("f0", 0)
-                if cur["ratio"] < cur["snr"] or dur > 0.6 or (cur["sweep"] and rise < cur["sweep"]):
+                if cur["ratio"] < cur["snr"] or dur > cur["max_len"] or (cur["sweep"] and rise < cur["sweep"]):
                     return False
             freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] is not None else cur["freq"]
             gap = round(cur["t0"] - last_t0, 2) if last_t0 is not None else None

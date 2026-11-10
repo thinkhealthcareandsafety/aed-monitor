@@ -182,6 +182,23 @@ Our AED chirp: about 0.1 s, rising 2100 to 3200 Hz, every 10 s in bursts, then a
 Quiet room should read rms under 300; ours reads in the thousands (electrical noise of the adapter),
 so keep the microphone a few centimetres from the AED beeper.
 
+## 10e. Beep calibration (PI)
+
+Measures the real AED beep (pitch, length, loudness, rhythm) and proposes the detector settings. One line at a time:
+
+| Step | Command |
+|---|---|
+| 1. Free the microphone | `sudo systemctl stop aed-monitor` |
+| 2. Gain about 25%, microphone a few cm from the AED beeper | `amixer -c 1 sset 'Mic' 25% \| tail -1` |
+| 3. Listen 3 minutes while the AED beeps (it beeps in bursts; use `10` for 10 minutes) | `python3 ~/aed-monitor/beepcal.py` |
+| 4. Save the proposed settings (after you are happy with them) | `python3 ~/aed-monitor/beepcal.py --write` (listens again) |
+| 5. Start the monitor again | `sudo systemctl start aed-monitor` |
+| Analyse an existing WAV recording instead of listening | `python3 ~/aed-monitor/beepcal.py --file ~/aed-audio/FILE.wav` |
+
+It prints the beep it found (interval, length, pitch start -> end, loudness above noise), the proposed settings (frequency band,
+strength, rise, loudness, longest beep) and the expected false beeps per hour. The event list is saved in `~/aed-monitor/data/beepcal_*.csv`.
+"No regular beep found" means the AED was silent during the recording or the microphone is too far away.
+
 ## 10a. Camera size and settings in the config file (PI)
 
 | What | Command |
