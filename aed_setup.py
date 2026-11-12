@@ -32,7 +32,7 @@ AP_IP = "10.42.0.1"                 # NetworkManager's address in "shared" (hots
 PASS_FILE = "/etc/aed-setup.pass"
 CAPTIVE_CONF = "/etc/NetworkManager/dnsmasq-shared.d/aed-setup-captive.conf"
 UNIT_FILE = "/etc/systemd/system/aed-setup.service"
-OFFLINE_SECS = 180                  # no Wi-Fi this long (after boot) -> open the setup network
+OFFLINE_SECS = 180                  # no connection at all this long (after boot) -> open the setup network
 RETRY_SECS = 300                    # in setup mode: try the known Wi-Fi again this often
 RETRY_WAIT = 75                     # how long such a try may take
 
@@ -77,6 +77,16 @@ def wifi_state():
 def online():
     state, con = wifi_state()
     return state == "connected" and con != AP_CON
+
+
+def other_link_up():
+    """True when Ethernet or a 4G modem is connected: the Pi is reachable, so no setup network is needed."""
+    _, out = nmcli("-t", "-f", "DEVICE,TYPE,STATE", "dev")
+    for line in out.splitlines():
+        f = split_terse(line)
+        if len(f) >= 3 and f[1] in ("ethernet", "gsm", "cdma") and f[2] == "connected":
+            return True
+    return False
 
 
 def scan():
@@ -243,6 +253,8 @@ class Setup:
             elif online():
                 offline_since = None
                 self.stop_web()
+            elif other_link_up():          # Ethernet or 4G is up: no setup network needed
+                offline_since = None
             else:
                 offline_since = offline_since or now
                 if now - offline_since >= OFFLINE_SECS and uptime() >= OFFLINE_SECS:

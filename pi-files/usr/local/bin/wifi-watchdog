@@ -1,0 +1,12 @@
+#!/bin/sh
+# If there is no connection at all and the Wi-Fi chip crashed (brcmfmac halted) or wlan0 is gone, reboot cleanly.
+# (Pi Zero W: the chip crashed under CPU overload. A connection on ANY interface, Wi-Fi, Ethernet or 4G, counts as fine.)
+F=/run/wifi-watchdog.fails
+for GW in $(ip -4 route show default 2>/dev/null | awk '{print $3}'); do
+  if ping -c 2 -W 3 "$GW" >/dev/null 2>&1; then echo 0 > $F; exit 0; fi
+done
+N=$(( $(cat $F 2>/dev/null || echo 0) + 1 )); echo $N > $F
+if journalctl -k -b --no-pager | grep -q "brcmf.*halting operation" || ! ip link show wlan0 >/dev/null 2>&1; then
+  logger -t wifi-watchdog "Wi-Fi chip crashed, no connection ($N checks)"
+  [ $N -ge 3 ] && logger -t wifi-watchdog "rebooting to recover Wi-Fi" && systemctl reboot
+fi

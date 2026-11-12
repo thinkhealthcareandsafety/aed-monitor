@@ -1,0 +1,5 @@
+[Unit]
+Description=Wi-Fi watchdog
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wifi-watchdog

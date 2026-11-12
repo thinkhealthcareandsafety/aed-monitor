@@ -14,6 +14,28 @@ camera, records it and sends alerts. The monitor is `aedmon.py`, the web page is
 Needs: Raspberry Pi OS, `python3-pil`, `rpicam-apps`, `git` (and `alsa-utils` for the microphone;
 `python3-numpy` is optional: exact beep pitch and 50 ms timing).
 
+## New Pi from scratch (3B+, 4, Zero W ...): the quick way
+
+Everything except your secrets is in this repository: the program, the tools, our Pi-only system files (`pi-files/`)
+and the installer `install-pi.sh`.
+
+1. **SD card:** write *Raspberry Pi OS Lite* with Raspberry Pi Imager. In its settings give the Pi its own host name,
+   your user name, your Wi-Fi and switch SSH on.
+2. **Log in, get the program** (the repository is private: make the read-only deploy key as shown in "First install on a Pi" below):
+   ```bash
+   sudo apt install -y git
+   git clone git@github.com:thinkhealthcareandsafety/aed-monitor.git ~/aed-monitor && cd ~/aed-monitor
+   ```
+3. **Moving from another Pi?** Copy your saved `aedmon_config.json` (and `data/` if you want the history) into `~/aed-monitor/`
+   first. They hold your keys and passwords and are never stored in GitHub (`aedmon_config.example.json` shows the setting names).
+4. **Install:** `./install-pi.sh` (add `--power-guard` on a Pi nobody can reach; `--hardware-watchdog` after bench tests;
+   `--dry-run` to see what it would do). It installs the packages, our system files, sets the CPU limit from the number
+   of cores, starts the Wi-Fi watchdog timer and installs the monitor service and the Wi-Fi setup mode.
+5. **By hand afterwards** (the script prints this list): Tailscale with a new name for this Pi, microphone gain, the site's Wi-Fi.
+6. **Check and tune:** `python3 camtest.py` (aim and set the camera, stop the monitor first), `python3 beepcal.py` (beep calibration).
+
+See COMMANDS.md section 14 for the backup and restore commands.
+
 ## First install on a Pi
 
 ```bash

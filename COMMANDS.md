@@ -273,6 +273,27 @@ The WhatsApp channel is built for CallMeBot only. Anantya AI is not connected ye
 
 Load below 1 is good, above 2 is overloaded on a 1-core Pi Zero W. A Pi Zero 2 W (4 cores, same camera cable) is the real fix: estimate 15 to 30% of its total capacity instead of 100%.
 
+## 14. Move to a new Pi: backup and restore (PI)
+
+**Backup on the old Pi** (copy only; the file holds keys and Wi-Fi passwords, keep it private):
+
+```bash
+cd ~ && sudo tar czf aed-backup.tgz aed-monitor/aedmon_config.json aed-monitor/data /etc/NetworkManager/system-connections /var/lib/alsa/asound.state 2>&1 | tail -3; sudo chown $USER:$USER aed-backup.tgz; ls -lh aed-backup.tgz
+```
+
+Copy it to the laptop (PowerShell): `scp sumit@aedpi:aed-backup.tgz .`
+
+**On the new Pi**, after `git clone` (see README, "New Pi from scratch") and before `./install-pi.sh`:
+
+| What | Command |
+|---|---|
+| Copy the backup over (PowerShell) | `scp aed-backup.tgz sumit@<new-name>:` |
+| Restore settings and history | `cd ~ && tar xzf aed-backup.tgz aed-monitor/aedmon_config.json aed-monitor/data` |
+| Restore Wi-Fi profiles (optional) | `sudo tar xzf aed-backup.tgz -C / etc/NetworkManager/system-connections && sudo systemctl restart NetworkManager` |
+| Install | `cd ~/aed-monitor && ./install-pi.sh` |
+
+Never copy the Tailscale identity: sign in the new Pi as a new device (`sudo tailscale up --hostname=<new-name>`) and remove the old device in the Tailscale admin page.
+
 ## 11. When the Pi is unreachable (SD card in the PC)
 
 Put the card in the laptop. Only the drive **bootfs** opens in Windows. If Windows offers to "Format", always press **Cancel**. Eject the card before putting it back in the Pi.

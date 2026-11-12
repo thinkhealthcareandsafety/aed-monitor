@@ -1,0 +1,92 @@
+{
+  "site": {
+    "name": "AED 1",
+    "location": ""
+  },
+  "camera": {
+    "format": "yuv",
+    "width": 640,
+    "height": 480,
+    "fps": 25,
+    "ev": -1.0,
+    "shutter": 0,
+    "flip": true,
+    "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+    ],
+    "quality": 80
+  },
+  "detection": {
+    "roi": null,
+    "flash_delta": 35,
+    "min_sat": 0.5,
+    "min_bright": 160,
+    "min_frac": 0.03,
+    "flash_timeout": 30,
+    "steady_seconds": 3,
+    "period_min": 2.0,
+    "period_max": 10.0,
+    "confirm_seconds": 20,
+    "find_seconds": 30,
+    "auto_refind": true,
+    "refind_after": 60
+  },
+  "audio": {
+    "enabled": false,
+    "device": "default",
+    "freq_min": 1800,
+    "freq_max": 3150,
+    "tone_ratio": 0.5,
+    "min_rms": 300,
+    "snr": 6,
+    "sweep": 300,
+    "loud_x": 1.5,
+    "max_len": 0.4,
+    "beeps_for_alert": 2
+  },
+  "alerts": {
+    "min_level": "warning",
+    "repeat_hours": 4,
+    "send_recovery": true,
+    "heartbeat_hour": 9,
+    "max_per_hour": 10,
+    "ping_url": "",
+    "telegram": {
+      "enabled": false,
+      "token": "",
+      "chat_id": ""
+    },
+    "whatsapp": {
+      "enabled": false,
+      "phone": "",
+      "apikey": ""
+    },
+    "email": {
+      "enabled": false,
+      "host": "",
+      "port": 587,
+      "tls": true,
+      "user": "",
+      "password": "",
+      "sender": "",
+      "to": ""
+    },
+    "webhook": {
+      "enabled": false,
+      "url": ""
+    }
+  },
+  "web": {
+    "host": "",
+    "port": 8080,
+    "password": "",
+    "on_demand": true
+  },
+  "storage": {
+    "retention_days": 90,
+    "max_snapshots": 300
+  }
+}
