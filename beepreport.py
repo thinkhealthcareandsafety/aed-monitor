@@ -88,6 +88,14 @@ def main():
     print("\nTotal: %d logged, %d missed inside bursts, %d missed at burst edges (estimate*) = %.0f%% caught." % (
         tot_logged, tot_inside, tot_edge, 100.0 * tot_logged / max(1, tot_logged + allm)))
     print("* edge misses are an estimate: they assume every burst has the full %d beeps." % full)
+    try:
+        kinds = dict(d.execute("SELECT COALESCE(NULLIF(kind,''), 'strict'), COUNT(*) FROM beeplog WHERE ts >= ? GROUP BY 1",
+                               (time.time() - a.days * 86400,)).fetchall())
+        print("How the beeps were found: %d clear beeps (strict), %d found by the beat (a weaker beep where the series "
+              "said one was due), %d found afterwards (earlier beeps of a series, once the beat was known)." % (
+                  kinds.get("strict", 0), kinds.get("rhythm", 0), kinds.get("backfill", 0)))
+    except sqlite3.OperationalError:
+        pass
     if len(bursts) >= 2:
         starts = [b[0][0] for b in bursts]
         sg = [(y - x) / 60 for x, y in zip(starts, starts[1:])]

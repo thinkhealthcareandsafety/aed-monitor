@@ -335,9 +335,13 @@ class Store:
                 wifi REAL, fps REAL, dropped INTEGER, mon_cpu REAL);
             CREATE TABLE IF NOT EXISTS beeplog(
                 ts REAL PRIMARY KEY, dur REAL, freq INTEGER, rms REAL,
-                ratio REAL, gap REAL);
+                ratio REAL, gap REAL, kind TEXT);
             CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
         """)
+        try:                                   # older databases: add the column (how a beep was found)
+            self.db.execute("ALTER TABLE beeplog ADD COLUMN kind TEXT")
+        except sqlite3.OperationalError:
+            pass
         self.db.commit()
 
     def _run(self, sql, args=(), fetch=False):
@@ -363,9 +367,9 @@ class Store:
         self._run("INSERT OR REPLACE INTO sysmin VALUES(?,?,?,?,?,?,?,?,?)",
                   (ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu))
 
-    def beep(self, ts, dur, freq, rms, ratio, gap):
-        self._run("INSERT OR REPLACE INTO beeplog VALUES(?,?,?,?,?,?)",
-                  (ts, dur, freq, rms, ratio, gap))
+    def beep(self, ts, dur, freq, rms, ratio, gap, kind=""):
+        self._run("INSERT OR REPLACE INTO beeplog(ts,dur,freq,rms,ratio,gap,kind) VALUES(?,?,?,?,?,?,?)",
+                  (ts, dur, freq, rms, ratio, gap, kind))
 
     def beeplog(self, limit=500, since=0):
         return self._run("SELECT ts,dur,freq,rms,ratio,gap FROM beeplog WHERE ts>=? "
@@ -1034,6 +1038,75 @@ def health_checks(d, ms):
 # --------------------------------------------------------------------------
 # Monitor
 # --------------------------------------------------------------------------
+class SoundRing:
+    """The last 90 seconds of microphone sound, so the monitor can look back at a moment where a beep was due."""
+
+    def __init__(self, rate, secs=90):
+        self.size, self.rate = rate * secs, rate
+        self.buf = np.zeros(self.size, dtype=np.int16)
+        self.total = 0
+
+    def write(self, chunk):
+        n = len(chunk)
+        i = self.total % self.size
+        if i + n <= self.size:
+            self.buf[i:i + n] = chunk
+        else:
+            k = self.size - i
+            self.buf[i:] = chunk[:k]
+            self.buf[:n - k] = chunk[k:]
+        self.total += n
+
+    def get(self, s0, s1):
+        """Samples s0..s1 as floats, or None when they are not (or no longer) stored."""
+        if s0 < max(0, self.total - self.size) or s1 > self.total or s1 <= s0:
+            return None
+        return self.buf.take(np.arange(s0, s1), mode="wrap").astype(np.float64)
+
+
+class BeepRhythm:
+    """The AED beeps in a series at a steady beat (ours: every 10 s). After two beeps with a plausible gap the next
+    beeps are due at known times, so the detector can look harder exactly there (and look back for earlier ones)."""
+
+    def __init__(self):
+        self.last = self.period = self.slot = None
+        self.misses = 0
+
+    def reset(self):
+        self.last = self.period = self.slot = None
+        self.misses = 0
+
+    def accepted(self, a0):
+        """A beep was accepted at audio time a0. Returns times at which earlier beeps of this series may be hidden."""
+        if self.period and self.slot is not None:
+            k = round((a0 - self.slot) / self.period)
+            if -1 <= k <= 3 and abs(a0 - (self.slot + k * self.period)) <= 0.8:
+                self.last, self.slot, self.misses = a0, a0 + self.period, 0     # on the beat: keep going
+                return []
+        back = []
+        if self.last is not None and 4 <= a0 - self.last <= 15:                 # two beeps: the beat is known
+            g = a0 - self.last
+            self.period, self.slot, self.misses = g, a0 + g, 0
+            back = [self.last - g * k for k in (1, 2, 3)]
+        else:
+            self.period = self.slot = None
+        self.last = a0
+        return back
+
+    def due(self, tn):
+        """The time of a beep that was due and has had time to be heard, else None."""
+        if self.period and self.slot is not None and tn >= self.slot + 0.9:
+            return self.slot
+        return None
+
+    def missed(self):
+        self.misses += 1
+        if self.misses > 3:                      # the series is over
+            self.reset()
+        else:
+            self.slot += self.period
+
+
 class Monitor:
     def __init__(self, cfg_path, data_dir, demo=False):
         self.cfg_path, self.data_dir, self.demo = cfg_path, data_dir, demo
@@ -1669,6 +1742,9 @@ class Monitor:
                 cur = None          # the beep being measured: [start, last_on_end, rms, ratio, freq, x]
                 off_windows = 0
                 last_beep_t = None
+                rhythm = BeepRhythm()               # the beat of the series (ours: every 10 s)
+                recent = collections.deque(maxlen=30)   # audio times of accepted beeps (no beep is stored twice)
+                ring = SoundRing(rate) if np else None
                 floor = None        # slow average of the microphone's own loudness (rms)
                 bg = None           # slow average of the band spectrum = the microphone's own noise
                 self.clear_notice("mic")
@@ -1682,6 +1758,7 @@ class Monitor:
                     tn += hop_s
                     if np:
                         fresh = np.frombuffer(raw, dtype="<i2")
+                        ring.write(fresh)
                         if prev is None:
                             prev = fresh
                             continue
@@ -1738,10 +1815,11 @@ class Monitor:
                         off_windows = 0
                         if cur is None:
                             cur = {"t0": t_now - win, "wall": time.time() - win, "rms": 0.0, "a0": tn - win,
-                                   "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0],
+                                   "ratio": 0.0, "freq": 0, "x": None, "f0": tone[0], "pk": [],
                                    "snr": a.get("snr", 6), "sweep": a.get("sweep", 400),
                                    "max_len": a.get("max_len", 0.6)}
                         cur["t1"], cur["a1"], cur["f1"] = t_now, tn, tone[0]
+                        cur["pk"].append(tone[0])
                         if tone[1] >= cur["ratio"]:
                             cur["rms"], cur["ratio"], cur["freq"], cur["x"] = rms, tone[1], tone[0], x
                     elif cur is not None:
@@ -1749,9 +1827,26 @@ class Monitor:
                         if off_windows * hop_s >= 0.2:    # 0.2 s of quiet ends the beep
                             if self._log_beep(cur, last_beep_t, rate):
                                 last_beep_t = cur["a0"]
+                                recent.append(cur["a0"])
                                 if np:
                                     self.beeps.append(cur["t0"])
+                                    for tb in rhythm.accepted(cur["a0"]):       # earlier beeps of this series?
+                                        ev = self._rescan(ring, tb, rate, a, bg, floor, lo, hi, hann)
+                                        if ev and not any(abs(ev["a0"] - r_) < 0.6 for r_ in recent):
+                                            self._found(ev, tn, None, rate, "backfill")
+                                            recent.append(ev["a0"])
                             cur, off_windows = None, 0
+                    if np and rhythm.period:                # a beep was due by the beat: look again, more closely
+                        slot = rhythm.due(tn)
+                        if slot is not None:
+                            ev = self._rescan(ring, slot, rate, a, bg, floor, lo, hi, hann)
+                            if ev and not any(abs(ev["a0"] - r_) < 0.6 for r_ in recent):
+                                self._found(ev, tn, last_beep_t, rate, "rhythm")
+                                last_beep_t = ev["a0"]
+                                recent.append(ev["a0"])
+                                rhythm.accepted(ev["a0"])
+                            else:
+                                rhythm.missed()
                     was_on = on
                     self.audio_rms, self.audio_tone = rms, tone
             except FileNotFoundError:
@@ -1778,24 +1873,102 @@ class Monitor:
         return centre
 
     def _log_beep(self, cur, last_t0, rate):
-        """Judge and store one finished beep: when, how long, pitch, loudness, gap since the previous one.
-        With numpy a chirp must be strong, short and sweep upwards (our AED: 2100 -> 3200 Hz in ~0.1 s);
-        random noise rarely does that. Returns True when it was accepted."""
+        """Judge one finished beep. With numpy a chirp must be strong, short and sweep upwards (our AED:
+        about 2100 -> 2750 Hz in ~0.1 s); random noise rarely does that. Stores it and returns True when accepted."""
         try:
             dur = round(cur["a1"] - cur["a0"], 2)       # on the audio clock (the sound's own time)
             if np:
                 rise = cur.get("f1", 0) - cur.get("f0", 0)
                 if cur["ratio"] < cur["snr"] or dur > cur["max_len"] or (cur["sweep"] and rise < cur["sweep"]):
                     return False
-            freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur["x"] is not None else cur["freq"]
-            gap = round(cur["a0"] - last_t0, 2) if last_t0 is not None else None
-            self.store.beep(cur["wall"], dur, freq, round(cur["rms"]), cur["ratio"], gap)
-            log.info("beep: %.2f s, %d Hz (sweep %d -> %d Hz), loudness %d, strength %.1f, gap %s s",
-                     dur, freq, cur.get("f0", freq), cur.get("f1", freq), cur["rms"], cur["ratio"], gap)
+                pk = cur.get("pk") or []
+                if cur["sweep"]:                 # a click is one sharp burst; a chirp is a pitch that rises steadily
+                    if len(pk) < 3 or not (np.corrcoef(np.arange(len(pk)), pk)[0, 1] >= 0.5):
+                        return False
+            self._store_beep(cur, last_t0, rate)
             return True
         except Exception:
             log.exception("beep log")
             return False
+
+    def _store_beep(self, cur, last_t0, rate, kind=""):
+        """Write one accepted beep to the database and the log: when, how long, pitch, loudness, gap."""
+        dur = round(cur["a1"] - cur["a0"], 2)
+        freq = self._fine_freq(cur["x"], rate, cur["freq"]) if cur.get("x") is not None else cur["freq"]
+        gap = round(cur["a0"] - last_t0, 2) if last_t0 is not None else None
+        self.store.beep(cur["wall"], dur, freq, round(cur["rms"]), cur["ratio"], gap, kind)
+        log.info("beep%s: %.2f s, %d Hz (sweep %d -> %d Hz), loudness %d, strength %.1f, gap %s s",
+                 " (%s)" % kind if kind else "", dur, freq, cur.get("f0", freq), cur.get("f1", freq), cur["rms"],
+                 cur["ratio"], gap)
+
+    def _found(self, ev, tn, last_t0, rate, kind):
+        """Store a beep found by looking again at a moment where the beat said one was due."""
+        try:
+            ago = tn - ev["a0"]
+            ev["wall"], ev["t0"] = time.time() - ago, mono() - ago
+            self._store_beep(ev, last_t0, rate, kind)
+            self.beeps.append(ev["t0"])
+        except Exception:
+            log.exception("beep found")
+
+    @staticmethod
+    def _rescan(ring, t_c, rate, a, bg, floor, lo, hi, hann):
+        """Look again, with relaxed limits, at the stored sound around a moment (t_c +- 0.7 s) where a beep was due.
+        Returns a beep (like a normal one) or None. The relaxed limits are safe because the time is known."""
+        try:
+            if ring is None or bg is None or not floor:
+                return None
+            n, step = len(hann), 100
+            s0, s1 = int((t_c - 0.7) * rate), int((t_c + 0.7) * rate) + n
+            seg = ring.get(s0, s1)
+            if seg is None:
+                return None
+            idx = np.arange(0, len(seg) - n + 1, step)
+            fr = np.stack([seg[i:i + n] for i in idx])
+            fr -= fr.mean(axis=1, keepdims=True)
+            rms = np.sqrt((fr * fr).mean(axis=1))
+            band = (np.abs(np.fft.rfft(fr * hann, axis=1)) ** 2)[:, int(lo * n / rate):int(hi * n / rate) + 1]
+            if band.shape[1] != len(bg):
+                return None
+            kk = band.argmax(axis=1)
+            ratio, pk = np.zeros(len(fr)), np.zeros(len(fr))
+            for i in range(len(fr)):
+                k = int(kk[i])
+                a0_, a1_ = max(k - 2, 0), k + 3
+                ratio[i] = band[i, a0_:a1_].sum() / (bg[a0_:a1_].sum() + 1e-9)
+                pk[i] = (int(lo * n / rate) + k) * rate / n
+            snr, lx = a.get("snr", 6), a.get("loud_x", 3)
+            cand = (ratio >= 0.4 * snr) & (rms >= 0.7 * lx * floor)
+            if not cand.any():
+                return None
+            b = int(np.argmax(np.where(cand, ratio, -1.0)))
+            if ratio[b] < 0.8 * snr:
+                return None
+            # the beep = the frames around the best one that are at least a quarter as strong (noise has no such core)
+            ok = cand & (ratio >= 0.25 * ratio[b])
+            lft = rgt = b
+            while lft - 1 >= 0 and (ok[lft - 1] or (lft - 2 >= 0 and ok[lft - 2])):
+                lft -= 1
+            while rgt + 1 < len(ok) and (ok[rgt + 1] or (rgt + 2 < len(ok) and ok[rgt + 2])):
+                rgt += 1
+            while not ok[lft]:
+                lft += 1
+            while not ok[rgt]:
+                rgt -= 1
+            dur = ((rgt - lft) * step + n) / rate
+            rise = pk[rgt] - pk[lft]
+            sweep = a.get("sweep", 400)
+            if dur > a.get("max_len", 0.6) * 1.25 or rgt - lft < 3 or (sweep and rise < min(sweep, 150)):
+                return None
+            run = np.arange(lft, rgt + 1)
+            if sweep and np.corrcoef(run, pk[lft:rgt + 1])[0, 1] < 0.6:     # the pitch must rise steadily
+                return None
+            return {"a0": (s0 + lft * step) / rate, "a1": (s0 + rgt * step + n) / rate, "f0": int(pk[lft]),
+                    "f1": int(pk[rgt]), "ratio": float(ratio[b]), "rms": float(rms[b]),
+                    "x": fr[b].copy(), "freq": int(pk[b])}
+        except Exception:
+            log.exception("beep rescan")
+            return None
 
     def beeps_in(self, now, secs=120):
         return sum(1 for b in list(self.beeps) if now - b <= secs)

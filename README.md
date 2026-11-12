@@ -93,6 +93,9 @@ Settings > Sound: **Listen for beeps** on, **ALSA device** `plughw:1,0` (see `ar
 does not work on our Pi), lowest/highest tone `1800` / `3150` Hz, **Chirp strength above noise** `6`
 (lower = more sensitive but more false beeps; with numpy only). A chirp must also rise by `300` Hz (`sweep`),
 be `1.5` times louder than the learned microphone noise (`loud_x`) and last at most `0.4` s (`max_len`).
+The detector also uses the **beat of the series**: after two beeps 10 s apart it expects the next one at +10 s and looks again,
+more closely, at those moments (and back for the beeps before the first two). Such beeps are stored with the kind `rhythm` or
+`backfill`. A beep must also have at least 3 short frames with a steadily rising pitch, so a click cannot count as a beep.
 These are the calibrated defaults. Re-measure with `python3 beepcal.py` (COMMANDS.md, section 10e) after
 changing the microphone, its position or the gain. Put the microphone a few centimetres from the AED beeper:
 a loud chirp matters more than any setting. A noisy USB sound adapter (rms in the thousands in a quiet room)
