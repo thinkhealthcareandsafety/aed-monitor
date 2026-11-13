@@ -43,7 +43,7 @@ main{padding:18px 20px 60px;min-width:0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);min-width:0}
 .card h3{margin:0 0 12px;font-size:12.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);display:flex;align-items:center;gap:8px}
 .card h3 .grow{flex:1}
-.grid2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start}
 .grid2c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .stack{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -128,6 +128,24 @@ th{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:11px 18px;border-radius:11px;opacity:0;transition:.25s;pointer-events:none;z-index:70;max-width:90vw;box-shadow:0 6px 18px rgba(0,0,0,.35)}#toast.show{opacity:1}
 details.guide summary{cursor:pointer;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}details.guide summary::-webkit-details-marker{display:none}
 .guide .row{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.guide .row:last-child{border:0}.guide .row b{min-width:150px}
+/* readiness-first overview */
+.checks4{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
+.chk{padding:14px 16px;border-top:3px solid var(--lvl,var(--line))}
+.chk .ch{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.chk .ch span:first-child{flex:1}
+.cb{font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 10px;letter-spacing:0;text-transform:none;color:#fff;background:var(--lvl,var(--muted))}
+.cb.none,.cb.info{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.chk .cv{font-size:19px;font-weight:800;margin-top:9px;line-height:1.2}
+.chk .cs{color:var(--muted);font-size:13px;margin-top:3px}.chk .btn{margin-top:9px}
+.todo{list-style:none;margin:0;padding:0}.todo li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.todo li:last-child{border:0}
+.todo .tick{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none}.todo .done .tick{background:var(--ok);border-color:var(--ok)}.todo .done{color:var(--muted)}.todo .btn{margin-left:auto}
+.pbar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:2px 0 10px}.pbar i{display:block;height:100%;background:var(--accent)}
+.cab{display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:13.5px}.cab span{color:var(--muted)}.cab b{font-weight:600;overflow-wrap:anywhere}
+details.dh>summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700}details.dh>summary::-webkit-details-marker{display:none}
+details.dh>summary .grow{flex:1}details.dh[open]>summary{margin-bottom:12px}details.dh summary .pill{font-weight:600}
+.video.idle{aspect-ratio:auto;background:var(--panel2);padding:20px 12px}.video.idle #vpaused{position:static;color:var(--muted)}
+.sec[data-sec=site] .field input[type=text]{width:340px}
+.abtns{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}.abtn{flex-direction:row;align-items:center;gap:8px;padding:8px 12px}.abtn small{display:none}.abtn .ic{width:18px;height:18px}
 </style></head><body>
 <header class="top">
  <div class="brand"><i class="ic" data-ic="logo" style="width:26px;height:26px"></i>AED Monitor</div>
@@ -156,8 +174,10 @@ details.guide summary{cursor:pointer;font-weight:700;list-style:none;display:fle
   <div class="pending" id="pending"></div>
  </div>
  <div class="notices" id="notices"></div>
- <div class="kpis" id="kpis"></div>
- <div class="card"><h3>Controls</h3><div class="abtns">
+ <div class="checks4" id="checks"></div>
+ <div class="card hidden" id="setup"></div>
+ <details class="card dh" id="devhealth"><summary><i class="ic" data-ic="server"></i>Device health <span class="pill" id="dh-state"></span><span class="grow"></span><span class="pill" id="dh-fps"></span><span class="pill" id="dh-cpu"></span><span class="pill" id="dh-temp"></span><span class="pill" id="dh-net"></span></summary><div class="kpis" id="kpis"></div></details>
+ <div class="card"><h3>Tools</h3><div class="abtns">
   <button class="abtn" id="b-find"><i class="ic" data-ic="target"></i><b>Auto-find light</b><small>Locate the status light by itself</small></button>
   <button class="abtn" id="b-edit"><i class="ic" data-ic="crop"></i><b>Adjust box</b><small>Draw the watched area by hand</small></button>
   <button class="abtn" id="b-zoom"><i class="ic" data-ic="zoom"></i><b id="t-zoom">Zoom in</b><small>Digital zoom on the light</small></button>
@@ -169,7 +189,7 @@ details.guide summary{cursor:pointer;font-weight:700;list-style:none;display:fle
  </div></div>
  <div class="grid2">
   <div class="card"><h3>Live camera</h3>
-   <div class="video" id="video"><img id="stream" alt="" style="visibility:hidden"><canvas id="ov"></canvas>
+   <div class="video idle" id="video"><img id="stream" alt="" style="visibility:hidden"><canvas id="ov"></canvas>
     <div class="msg" id="vmsg">No picture from the camera</div>
     <div class="msg" id="vpaused" style="display:flex"><i class="ic" data-ic="video" style="width:34px;height:34px"></i>Live camera is off to save power.<button class="btn primary" id="b-live2">Show live camera</button></div></div>
    <div class="boxbar hidden" id="boxbar">
@@ -183,6 +203,7 @@ details.guide summary{cursor:pointer;font-weight:700;list-style:none;display:fle
    <div class="legend"><span><i style="background:#22c55e"></i>Green flash</span><span><i style="background:#ef4444"></i>Red flash</span><span><i style="background:#a855f7"></i>Colour unclear</span><span><i style="background:#86efac"></i>Green on</span><span><i style="background:#fca5a5"></i>Red on</span><span><i style="background:#3a414c"></i>Off</span></div>
   </div>
   <div class="stack">
+   <div class="card"><h3>This cabinet <span class="grow"></span><button class="btn sm" data-set="site">Edit</button></h3><div class="cab" id="cab"></div></div>
    <div class="card"><h3>Last 24 hours</h3><div class="cw"><canvas class="chart h50" id="day"></canvas></div>
     <div class="legend"><span><i style="background:var(--ok)"></i>Ready</span><span><i style="background:var(--warning)"></i>Warning</span><span><i style="background:var(--critical)"></i>Problem</span><span><i style="background:var(--info)"></i>Setup</span></div></div>
    <div class="card"><h3>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></h3><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></div>
@@ -345,14 +366,14 @@ function render(){
  const sy=S.sys||{},sd=S.system||{};
  $('site').textContent=S.site.name+(S.site.location?' · '+S.site.location:'');$('ver').textContent='Version '+S.version;
  $('hero').className='card hero '+S.level;$('lampic').innerHTML='<svg viewBox="0 0 24 24">'+ICONS[{ok:'check',warning:'alert',critical:'alert',info:'activity'}[S.level]]+'</svg>';
- $('htitle').textContent=S.title;$('hdetail').textContent=S.detail;$('hsub').textContent='Since '+tm(S.since)+' ('+dur(S.for)+')';$('hhelp').textContent=S.help||'';
+ $('htitle').textContent=S.title;$('hdetail').textContent=S.detail;$('hsub').textContent=(S.level==='ok'&&S.last_flash?'Verified '+dur(S.last_flash.ago)+' ago · ':'')+'in this status since '+tm(S.since)+' ('+dur(S.for)+')';$('hhelp').textContent=S.help||'';
  $('h-r24').textContent=pct(S.ready_24h);$('h-r7').textContent=pct(S.ready_7d);
  $('pending').innerHTML=S.pending?'Changing to <b>'+esc(S.pending.title)+'</b> in a few seconds (confirming for '+S.pending.for+' s)...':'';
  document.title=(S.level==='critical'?'⚠ ':'')+S.title+' - AED Monitor';
  // dashboard timer
  const d=S.dashboard;$('dtimer').classList.toggle('hidden',!(d&&d.minutes_left!=null));if(d&&d.minutes_left!=null)$('dtext').textContent='Dashboard switches off in '+d.minutes_left+' min';
  // notices
- $('notices').innerHTML=S.notices.map(n=>'<div class="notice '+esc(n.level)+'">'+ico(n.level==='critical'?'xc':'alert',20)+'<div class="t"><b>'+esc(n.title)+'</b>'+esc(n.detail)+'</div>'+
+ $('notices').innerHTML=S.notices.filter(n=>n.key!=='noalert').map(n=>'<div class="notice '+esc(n.level)+'">'+ico(n.level==='critical'?'xc':'alert',20)+'<div class="t"><b>'+esc(n.title)+'</b>'+esc(n.detail)+'</div>'+
   (n.key==='view'?'<button class="btn sm" data-rebase>View is fine</button>':'')+(n.key==='noalert'?'<button class="btn sm" data-go="settings">Set up</button>':'')+(n.key==='camstuck'?'<button class="btn sm" id="n-rs">Restart monitor</button>':'')+'</div>').join('');
  // tiles
  push('cpu',sy.cpu);push('temp',sy.temp);push('mem',sy.mem&&sy.mem.used_pct);push('load',sy.load&&sy.load[0]);push('fps',S.fps);push('wifi',sy.wifi_dbm);
@@ -373,9 +394,41 @@ function render(){
  $('t-zoom').textContent=S.zoomed?'Zoom out':'Zoom in';$('b-find').disabled=!!S.finding||!!edit;
  $('vmsg').style.display=live&&noPic?'flex':'none';
  if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
+ renderChecks();renderSetup();renderCab();devSummary();
  if(tab==='overview'){drawOverlay();drawStrip()}}
 $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
  if(e.target.id==='n-rs')restartMonitor()};
+/* ---------- readiness-first overview ---------- */
+let BEEPS=[];
+const WORD={ok:'OK',warning:'Check',critical:'Problem',info:'Starting'};
+function chkCard(title,lvl,badge,val,sub,extra){return'<div class="card chk '+lvl+'"><div class="ch"><span>'+title+'</span><span class="cb '+lvl+'">'+esc(badge)+'</span></div><div class="cv">'+val+'</div><div class="cs">'+sub+'</div>'+(extra||'')+'</div>'}
+const worst=a=>a.includes('critical')?'critical':a.includes('warning')?'warning':a.includes('ok')?'ok':'none';
+function daysTxt(d){return d<0?'expired '+(-d)+' d ago':d===0?'expires today':'in '+d+' days'}
+function renderChecks(){if(!S)return;const sy=S.sys||{},sd=S.system||{},ex=S.expiry||{},lf=S.last_flash;
+ const c1=chkCard('AED status light',S.level,WORD[S.level]||'',lf?({G:'Green flash',R:'Red flash',U:'Colour unclear'}[lf.colour]):'No flash yet',lf?'Last flash '+dur(lf.ago)+' ago'+(S.period?' · every '+S.period+' s':''):'Waiting for the status light');
+ let c2;if(!S.audio.enabled)c2=chkCard('Beeps','info','Off','Microphone off','Switch it on in Settings','<button class="btn sm" data-set="sound">Sound settings</button>');
+ else{const last=BEEPS[0],n24=BEEPS.filter(x=>x.ts>S.now-86400).length,cap=BEEPS.length>=200&&n24>=200,now=last&&S.now-last.ts<120;
+  c2=chkCard('Beeps',now?'warning':'ok',now?'Beeping':'Quiet',last?'Last beep '+dur(S.now-last.ts)+' ago':'No beeps heard',(cap?'200+':n24)+' in the last 24 h')}
+ const p=ex.pads||{},b=ex.battery||{};let c3;
+ if(p.days==null&&b.days==null)c3=chkCard('Pads & battery','none','Not set','Enter the dates','You get a reminder before they expire.','<button class="btn sm" data-set="site">Enter dates</button>');
+ else{const items=[['Pads',p],['Battery',b]].filter(x=>x[1].days!=null).sort((x,y)=>x[1].days-y[1].days),n=items[0],o=items[1];
+  c3=chkCard('Pads & battery',worst(items.map(x=>x[1].level)),n[1].days<=0?'Expired':n[1].days+' days',n[0]+' '+daysTxt(n[1].days),o?o[0]+' '+daysTxt(o[1].days):(p.days==null?'Battery date only':'Pad date not set'))}
+ const uv=sd.throttled&1,uv2=sd.throttled&0x10000,hot=sy.temp!=null&&sy.temp>=80;
+ const c4=chkCard('Cabinet',uv||hot?'critical':uv2||(sy.temp!=null&&sy.temp>=70)?'warning':'ok',uv||hot?'Problem':uv2?'Check':'OK',uv?'Power problem':'Power OK',(sy.temp!=null?sy.temp+' °C · ':'')+(sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm · ':'')+'door sensor not fitted');
+ $('checks').innerHTML=c1+c2+c3+c4}
+function renderSetup(){if(!S)return;const ex=S.expiry||{},st=S.site||{};
+ const items=[['Status light found',!!S.roi,'camera','Find the light'],['Alerts set up',S.alerts.channels.length>0,'channels','Set up alerts'],['Cabinet details entered',!!(st.location&&st.aed_model),'site','Enter details'],
+  ['Pad and battery dates entered',!!((ex.pads||{}).date&&(ex.battery||{}).date),'site','Enter dates'],['Microphone listening for beeps',!!S.audio.enabled,'sound','Sound settings']];
+ const n=items.filter(x=>x[1]).length;$('setup').classList.toggle('hidden',n===items.length);if(n===items.length)return;
+ $('setup').innerHTML='<h3>Finish setting up this cabinet · '+n+' of '+items.length+' done</h3><div class="pbar"><i style="width:'+(n/items.length*100)+'%"></i></div><ul class="todo">'+
+  items.map(x=>'<li class="'+(x[1]?'done':'')+'"><span class="tick"></span>'+esc(x[0])+(x[1]?'':'<button class="btn sm" data-set="'+x[2]+'">'+x[3]+'</button>')+'</li>').join('')+'</ul>'}
+function renderCab(){if(!S)return;const st=S.site||{};
+ const rows=[['Name',st.name],['Location',st.location],['AED',st.aed_model],['Serial',st.aed_serial],['Installed',st.installed],['Last service',st.last_service],['Service contact',st.contact]].filter(r=>r[1]);
+ $('cab').innerHTML=rows.map(r=>'<span>'+r[0]+'</span><b>'+esc(r[1])+'</b>').join('')+(rows.length<3?'<span></span><b class="muted" style="font-weight:400">Add the location, AED model and service details in Settings, so everyone knows which cabinet this is.</b>':'')}
+function devSummary(){if(!S)return;const sy=S.sys||{},ks=[...document.querySelectorAll('#kpis .kpi')].filter(k=>k.id!=='k-alerts').map(k=>k.classList.contains('critical')?'critical':k.classList.contains('warning')?'warning':'ok'),w=worst(ks);
+ const st=$('dh-state');st.className='pill';st.style.cssText='';st.innerHTML='<i style="background:var(--'+(w==='critical'?'critical':w==='warning'?'warning':'ok')+')"></i>'+(w==='critical'?'Problem':w==='warning'?'Needs a look':'All systems healthy');
+ $('dh-fps').textContent=(S.fps||0)+' fps';$('dh-cpu').textContent='CPU '+(sy.cpu==null?'-':sy.cpu+' %');$('dh-temp').textContent=sy.temp==null?'Temp -':sy.temp+' °C';$('dh-net').textContent=sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm':'Wired / no Wi-Fi'}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-set]');if(g){secId=g.dataset.set;showTab('settings')}});
 /* ---------- charts ---------- */
 function cx(c){const r=c.getBoundingClientRect();if(r.width<5)return null;const d=devicePixelRatio||1,W=Math.round(r.width),H=Math.round(r.height);
  if(c.width!==W*d||c.height!==H*d){c.width=W*d;c.height=H*d}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);return{g,W,H}}
@@ -416,7 +469,7 @@ async function loadDay(){if(tab!=='overview')return;try{const T=await api('/api/
 function drawDay(){if(DAY&&tab==='overview')statusBars($('day'),DAY.status,DAY.bucket,DAY.since,DAY.now)}
 async function loadRecent(){if(tab!=='overview')return;try{const ev=await api('/api/events?limit=7');
  $('recent').innerHTML=ev.map(e=>'<li class="'+esc(e.level)+'"><span class="dot"></span><div><div>'+esc(e.message)+'</div><div class="t">'+tm(e.ts)+'</div></div></li>').join('')||'<li class="muted">No events yet</li>'}catch(e){}
- try{const b=await api('/api/beeps?limit=40');const g=b.map(x=>x.gap).filter(x=>x&&x<600).sort((p,q)=>p-q);
+ try{const b=await api('/api/beeps?limit=200');BEEPS=b;renderChecks();const g=b.slice(0,40).map(x=>x.gap).filter(x=>x&&x<600).sort((p,q)=>p-q);
   $('beepsum').textContent=b.length?b.length+' beeps logged'+(g.length?' · usual gap '+g[g.length>>1].toFixed(1)+' s':''):'None yet. The microphone listens all the time ('+(window.AUD||'')+').';
   $('beeplist').innerHTML=b.slice(0,8).map(x=>'<li class="info"><span class="dot"></span><div><div>'+x.dur.toFixed(2)+' s · '+x.freq+' Hz · loudness '+x.rms+(x.gap?' · '+x.gap.toFixed(1)+' s after previous':'')+'</div><div class="t">'+tm(x.ts)+'</div></div></li>').join('')}catch(e){}
  clearTimeout(loadRecent.h);loadRecent.h=setTimeout(loadRecent,10000)}
@@ -425,8 +478,8 @@ addEventListener('resize',()=>{clearTimeout(redrawAll.h);redrawAll.h=setTimeout(
 /* ---------- video + box editor ---------- */
 let live=false,liveTimer=null,edit=null,act=null;
 function liveOn(){live=true;clearTimeout(liveTimer);liveTimer=setTimeout(()=>edit?liveOn():liveOff(),120000);
- $('stream').src='/stream.mjpg?'+Date.now();$('stream').style.visibility='visible';$('vpaused').style.display='none';$('t-live').textContent='Hide live camera';$('b-live').classList.add('on')}
-function liveOff(){live=false;clearTimeout(liveTimer);$('stream').removeAttribute('src');$('stream').style.visibility='hidden';$('vpaused').style.display='flex';$('vmsg').style.display='none';$('t-live').textContent='Show live camera';$('b-live').classList.remove('on')}
+ $('stream').src='/stream.mjpg?'+Date.now();$('stream').style.visibility='visible';$('vpaused').style.display='none';$('video').classList.remove('idle');$('t-live').textContent='Hide live camera';$('b-live').classList.add('on')}
+function liveOff(){live=false;clearTimeout(liveTimer);$('stream').removeAttribute('src');$('stream').style.visibility='hidden';$('vpaused').style.display='flex';$('video').classList.add('idle');$('vmsg').style.display='none';$('t-live').textContent='Show live camera';$('b-live').classList.remove('on')}
 $('b-live').onclick=()=>live?liveOff():liveOn();$('b-live2').onclick=liveOn;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&live)liveOff()});
 $('stream').onerror=()=>{if(live)setTimeout(()=>{if(live)$('stream').src='/stream.mjpg?'+Date.now()},3000)};$('stream').onload=drawOverlay;
@@ -547,7 +600,9 @@ $('lb-x').onclick=()=>$('lb').style.display='none';$('lb-prev').onclick=()=>lbOp
 document.addEventListener('keydown',e=>{if($('lb').style.display!=='flex')return;if(e.key==='Escape')$('lb').style.display='none';if(e.key==='ArrowLeft')lbOpen(lbi-1);if(e.key==='ArrowRight')lbOpen(lbi+1)});
 /* ---------- settings ---------- */
 const SECTIONS=[
- {id:'site',title:'Site',groups:[['Where this AED is',[['site.name','Name','text','Shown in alerts'],['site.location','Location','text','e.g. Reception, 1st floor']]]]},
+ {id:'site',title:'Cabinet',groups:[['Where this AED is',[['site.name','Name','text','Shown in alerts'],['site.location','Location','text','e.g. Reception, 1st floor, and the address']]],
+  ['The AED and service',[['site.aed_model','AED model','text','e.g. Defibtech Lifeline DDU-100'],['site.aed_serial','Serial number','text'],['site.installed','Installed on','date'],['site.last_service','Last service','date'],['site.contact','Service contact','text','Name and phone number']]],
+  ['Pads and battery',[['site.pads_expiry','Pads expire on','date','Printed on the pad package. You get a reminder at 90, 60, 30, 14, 7 days and on the day.'],['site.battery_expiry','Battery expires on','date','Printed on the battery']]]]},
  {id:'camera',title:'Camera',groups:[['Camera',[['camera.format','Picture format','sel',null,['yuv','mjpeg']],['camera.fps','Frames per second','num','25 catches the 50 ms flash. Lower it only if the Pi is too slow'],['camera.width','Width (px)','num','multiple of 64'],['camera.height','Height (px)','num'],['camera.ev','Exposure (EV)','num','Lower = darker. -1 to -2 keeps the flash colour readable'],['camera.shutter','Shutter (µs)','num','0 = automatic'],['camera.flip','Rotate picture 180°','bool'],['camera.quality','Live view JPEG quality','num','30-95']]]]},
  {id:'detection',title:'Detection',groups:[['Flash detection',[['detection.flash_timeout','Detection window (s)','num','Defibtech flashes every ~5 s; 30 s = 6 flashes'],['detection.confirm_seconds','Confirm time (s)','num','A status must hold this long before it changes'],['detection.flash_delta','Flash brightness jump','num','Lower = more sensitive'],['detection.min_sat','Colour strength (0-1)','num','0.5 = measured on a real DDU-100'],['detection.min_bright','Min brightness of a lit LED','num','measured 170+'],['detection.min_frac','Share of the box that lights','num'],['detection.steady_seconds','Steady after (s)','num','A light on this long counts as steady'],['detection.period_min','Normal period from (s)','num'],['detection.period_max','Normal period to (s)','num']]],
    ['Finding the light',[['detection.find_seconds','Auto-find time (s)','num'],['detection.auto_refind','Search again if the light is lost','bool','Finds the light if the AED or camera moved'],['detection.refind_after','Search after (s)','num']]]]},
@@ -562,6 +617,7 @@ function setp(o,p,v){const k=p.split('.');let a=o;k.slice(0,-1).forEach(x=>a=a[x
 let secId='site',loaded={};
 function fieldHtml([p,l,t,h,opts]){const v=get(CFG,p),r=META&&META.ranges[p],rng=r?' min="'+r[0]+'" max="'+r[1]+'"':'';let inp;
  if(t==='bool')inp='<input type="checkbox" data-p="'+p+'" data-t="bool"'+(v?' checked':'')+'>';
+ else if(t==='date')inp='<input type="date" data-p="'+p+'" data-t="text" value="'+esc(v)+'">';
  else if(t==='sel')inp='<select data-p="'+p+'" data-t="text">'+opts.map(o=>'<option'+(o===v?' selected':'')+'>'+o+'</option>').join('')+'</select>';
  else if(t==='secret')inp='<input type="password" autocomplete="new-password" data-p="'+p+'" data-t="secret" data-set="'+(v==='__set__'?1:0)+'" placeholder="'+(v==='__set__'?'saved - type to change':'')+'">';
  else inp='<input type="'+(t==='num'?'number" step="any"'+rng:'text"')+' data-p="'+p+'" data-t="'+t+'" value="'+esc(v)+'">';

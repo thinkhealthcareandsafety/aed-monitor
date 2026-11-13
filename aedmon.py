@@ -44,6 +44,7 @@ import argparse
 import base64
 import collections
 import copy
+import datetime
 import fcntl
 import hmac
 import io
@@ -80,7 +81,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.1.0"
+VERSION = "4.2.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -89,7 +90,9 @@ mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RT
 # Configuration
 # --------------------------------------------------------------------------
 DEFAULT_CONFIG = {
-    "site": {"name": "AED 1", "location": ""},
+    "site": {"name": "AED 1", "location": "",
+             "aed_model": "", "aed_serial": "", "installed": "", "last_service": "", "contact": "",
+             "pads_expiry": "", "battery_expiry": ""},      # dates as YYYY-MM-DD; shown on the dashboard
     "camera": {
         "format": "yuv",          # yuv (fast, recommended) or mjpeg (fallback)
         "width": 640, "height": 480,
@@ -1038,6 +1041,26 @@ def health_checks(d, ms):
 # --------------------------------------------------------------------------
 # Monitor
 # --------------------------------------------------------------------------
+EXPIRY_STEPS = (90, 60, 30, 14, 7, 0)          # days left at which one alert is sent
+
+
+def expiry_info(site, today=None):
+    """Days left until the pads and the battery expire. Dates are YYYY-MM-DD (empty = not set)."""
+    today = today or datetime.date.today()
+    out = {}
+    for item in ("pads", "battery"):
+        raw = str(site.get(item + "_expiry") or "").strip()
+        try:
+            d = datetime.date.fromisoformat(raw)
+        except ValueError:
+            out[item] = {"date": "", "days": None, "level": "none"}
+            continue
+        days = (d - today).days
+        out[item] = {"date": raw, "days": days,
+                     "level": "critical" if days <= 0 else "warning" if days <= 90 else "ok"}
+    return out
+
+
 class SoundRing:
     """The last 90 seconds of microphone sound, so the monitor can look back at a moment where a beep was due."""
 
@@ -2118,6 +2141,9 @@ class Monitor:
         if now - self.last_health >= 60:
             self.last_health = now
             self._health_check()
+        if now - getattr(self, "last_expiry", -1e9) >= 3600:
+            self.last_expiry = now
+            self._expiry_check()
         ping = self.cfg["alerts"]["ping_url"]
         if ping and now - self.last_ping >= 300 and status != "CAMERA_ERROR":
             self.last_ping = now
@@ -2127,6 +2153,42 @@ class Monitor:
             self.purge_day = day
             self.store.purge(self.cfg["storage"]["retention_days"])
             self._prune_snapshots(self.cfg["storage"]["max_snapshots"])
+
+    def _expiry_check(self):
+        """Pads and battery: a notice on the dashboard while 90 days or less are left (the text updates daily) and
+        ONE alert each time a step (90, 60, 30, 14, 7, 0 days) is passed. The last step is remembered in a file."""
+        try:
+            info = expiry_info(self.cfg["site"])
+            path = os.path.join(self.data_dir, "expiry_state.json")
+            try:
+                with open(path) as f:
+                    done = json.load(f)
+            except (OSError, ValueError):
+                done = {}
+            changed = False
+            for item, label, verb in (("pads", "Pads", "expire"), ("battery", "Battery", "expires")):
+                e, key = info[item], item + "_expiry"
+                if e["days"] is None or e["days"] > 90:
+                    self.clear_notice(key)
+                    changed |= done.pop(item, None) is not None
+                    continue
+                d = e["days"]
+                title = ("%s expired %d day(s) ago" % (label, -d) if d < 0 else
+                         "%s %s today" % (label, verb) if d == 0 else "%s %s in %d days" % (label, verb, d))
+                detail = "Expiry date %s. Order and fit new %s before then." % (e["date"], label.lower())
+                self.set_notice(key, e["level"], title, detail, alert=False)
+                step = min(x for x in EXPIRY_STEPS if d <= x)
+                if done.get(item) != step:
+                    done[item] = step
+                    changed = True
+                    self.alerter.notice(key + str(step), e["level"], title, detail, cooldown=0)
+            if changed:
+                tmp = path + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(done, f)
+                os.replace(tmp, path)
+        except Exception:
+            log.exception("expiry check")
 
     def _ping(self, url):
         try:
@@ -2310,6 +2372,7 @@ class Monitor:
             self.ready_cache = (self.store.ready_share(wall - 86400), self.store.ready_share(wall - 7 * 86400))
             self.ready_cache_t = now
         st["ready_24h"], st["ready_7d"] = self.ready_cache
+        st["expiry"] = expiry_info(self.cfg["site"])
         st["sys"] = self.probe.quick(self.children)
         st["dashboard"] = self.web_ctl.info() if self.web_ctl else None
         return st

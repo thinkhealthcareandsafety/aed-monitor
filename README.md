@@ -83,16 +83,23 @@ and restart the monitor.
 
 | Page | What it shows |
 |---|---|
-| Overview | current status, ready share, tiles (last flash, period, camera, CPU, memory, temperature, Wi-Fi, storage, alerts), control buttons, live camera, last 24 hours, recent events, status guide |
+| Overview | **readiness first**: the status (with how long ago it was verified), four checks (AED status light, beeps, pads and battery with days left, cabinet), a setup checklist, notices, the cabinet card (location, AED, service), a one-line device health (details fold open), compact tools, live camera on request, last 24 hours, beeps and recent events, status guide |
 | Trends | 6 h / 24 h / 7 d / 30 d: status timeline, ready share, flash period and counts, CPU, load, temperature, memory, Wi-Fi signal, camera speed, day-by-day table, outage and coverage summary |
 | System | health checks in plain words (power, heat, CPU, memory, storage, Wi-Fi, camera, services, clock), meters, network, services, software versions |
 | Events | filter by level, search, load more, CSV download, alert delivery log |
 | Snapshots | photo on every status change, filter, full-size viewer |
-| Settings | Site, Camera, Detection, Sound, Alert rules, Alert channels, Dashboard & storage, Software (updates), Display (theme, refresh rate, time format); unsaved-change markers, allowed ranges, restore defaults |
+| Settings | Cabinet (name, location, AED model and serial, install and service dates, **pad and battery expiry dates**), Camera, Detection, Sound, Alert rules, Alert channels, Dashboard & storage, Software (updates), Display (theme, refresh rate, time format); unsaved-change markers, allowed ranges, restore defaults |
 
 Buttons: Auto-find light, Adjust box, Zoom, Show live camera, Save photo, Send test alert, Download report
 (one text file with health, settings without secrets, events and log for support), Restart monitor, Dashboard off.
 System numbers are stored once a minute for 90 days (the `sysmin` table).
+
+## Pads and battery expiry
+
+Enter the expiry dates printed on the pad package and the battery (Settings > Cabinet). The Overview shows the days left.
+While 90 days or fewer are left a notice stays on the page, and **one alert** is sent each time a step is passed
+(90, 60, 30, 14, 7 days and on the day). The last step is remembered in `data/expiry_state.json`, so a restart does not repeat it.
+The AED itself may not report expired pads on its status light (we found nothing in the manuals), so this calendar is the check.
 
 ## Beep log (microphone)
 
