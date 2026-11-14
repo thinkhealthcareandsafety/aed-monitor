@@ -2657,7 +2657,19 @@ def make_handler(mon):
             if p == "/":
                 self._send(200, "text/html; charset=utf-8", load_page().encode(), {
                     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; "
-                    "style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'"})
+                    "style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; "
+                    "base-uri 'none'; form-action 'none'"})
+            elif p.startswith("/ui/"):
+                name = p[4:]
+                full = os.path.realpath(os.path.join(UI_DIR, name))
+                ext = os.path.splitext(full)[1]
+                if (not re.fullmatch(r"[A-Za-z0-9_./-]+", name) or ext not in UI_TYPES
+                        or not full.startswith(UI_DIR + os.sep) or not os.path.isfile(full)):
+                    self._send(404, "text/plain", b"not found")
+                else:
+                    with open(full, "rb") as f:
+                        self._send(200, UI_TYPES[ext], f.read(), {"Cache-Control": "no-cache",
+                                                                  "X-Content-Type-Options": "nosniff"})
             elif p == "/api/update/info":
                 self._json(mon.updater.info())
             elif p == "/api/state":
@@ -2830,6 +2842,8 @@ def make_handler(mon):
 # Dashboard page
 # --------------------------------------------------------------------------
 PAGE_FILE = os.path.join(HERE, "dashboard.html")
+UI_DIR = os.path.realpath(os.path.join(HERE, "ui"))      # the dashboard styles and scripts (only .css and .js are served)
+UI_TYPES = {".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8"}
 
 
 def load_page():

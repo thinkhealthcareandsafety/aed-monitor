@@ -1,0 +1,84 @@
+"use strict";
+/* Overview page: live state polling and the cards (status, checks, setup, cabinet, device health). (one of the dashboard modules; classic script, loaded in the order given in dashboard.html) */
+/* ---------- live state ---------- */
+const HIST={cpu:[],temp:[],mem:[],load:[],fps:[],wifi:[]};let failures=0,lastOk=0,lastTitle=null;
+async function poll(){
+ try{const wasOff=failures>0;S=await api('/api/state');failures=0;lastOk=Date.now();$('conn').className='pill';$('conn').lastChild.textContent=S.demo?'Live (demo)':'Live';$('offline').classList.add('hidden');if(wasOff)announce('Back online.');pageOK('overview');render();}
+ catch(e){failures++;$('conn').className='pill off';$('conn').lastChild.textContent='Offline';$('offline').classList.remove('hidden');$('offtext').textContent='Offline: cannot reach the monitor. '+(lastOk?'Showing data from '+new Date(lastOk).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.':'No data has loaded yet.');if(failures===1)announce('Dashboard offline. Cannot reach the monitor.');
+  $('hero').className='card hero critical';$('htitle').textContent='Dashboard offline';$('hdetail').textContent='Cannot reach the monitor. It may be restarting, switched off, or the network is down.';
+  $('hhelp').textContent=failures>3?'On the Pi, check:  systemctl status aed-monitor':'';}
+ setTimeout(poll,document.hidden?15000:PREF.refresh*1000);}
+function push(k,v){if(v==null)return;const a=HIST[k];a.push(v);if(a.length>90)a.shift()}
+function setKpi(id,val,sub,lvl,spark){let el=$('k-'+id);if(!el)return;el.className='kpi '+(lvl||'');el.querySelector('.kv').textContent=val;el.querySelector('.ks').textContent=sub||'';{const lv=el.querySelector('.klv');lv.textContent=lvl==='critical'?'Problem':lvl==='warning'?'Check':'OK';lv.classList.toggle('sr',!(lvl==='critical'||lvl==='warning'))}
+ if(spark&&HIST[spark])drawSpark(el.querySelector('canvas'),HIST[spark],lvl)}
+const KPIS=[['last','zap','Last flash'],['period','clock','Flash period'],['fpm','activity','Flashes / min'],['cam','video','Camera'],['cpu','cpu','CPU'],['mem','layers','Memory'],['temp','temp','Temperature'],['wifi','wifi','Wi-Fi signal'],['disk','disk','Storage'],['sound','mic','Sound'],['alerts','bell','Alerts'],['up','activity','Monitor running']];
+$('kpis').innerHTML=KPIS.map(k=>'<div class="kpi" id="k-'+k[0]+'"><div class="kt">'+ico(k[1],15)+k[2]+'<span class="klv sr"></span></div><div class="kv">-</div><div class="ks"></div><canvas></canvas></div>').join('');
+const thr=(v,w,c)=>v==null?'':v>=c?'critical':v>=w?'warning':'ok';
+function render(){
+ const sy=S.sys||{},sd=S.system||{};
+ $('site').textContent=S.site.name+(S.site.location?' · '+S.site.location:'');$('ver').textContent='Version '+S.version;
+ $('hero').className='card hero '+S.level;$('lampic').innerHTML='<svg viewBox="0 0 24 24">'+ICONS[{ok:'check',warning:'alert',critical:'alert',info:'activity'}[S.level]]+'</svg>';
+ $('htitle').textContent=S.title;$('hdetail').textContent=S.detail;$('hsub').textContent=(S.level==='ok'&&S.last_flash?'Verified '+dur(S.last_flash.ago)+' ago · ':'')+'in this status since '+tm(S.since)+' ('+dur(S.for)+')';$('hhelp').textContent=S.help||'';
+ $('h-r24').textContent=pct(S.ready_24h);$('h-r7').textContent=pct(S.ready_7d);
+ $('pending').innerHTML=S.pending?'Changing to <b>'+esc(S.pending.title)+'</b> in a few seconds (confirming for '+S.pending.for+' s)...':'';
+ document.title=(S.level==='critical'?'⚠ ':'')+S.title+' - AED Monitor';
+ if(lastTitle!==null&&lastTitle!==S.title)announce('Status changed: '+S.title+'. '+S.detail);lastTitle=S.title;
+ // dashboard timer
+ const d=S.dashboard;$('dtimer').classList.toggle('hidden',!(d&&d.minutes_left!=null));if(d&&d.minutes_left!=null)$('dtext').textContent='Dashboard switches off in '+d.minutes_left+' min';
+ // notices
+ $('notices').innerHTML=S.notices.filter(n=>n.key!=='noalert').map(n=>'<div class="notice '+esc(n.level)+'">'+ico(n.level==='critical'?'xc':'alert',20)+'<div class="t"><b>'+esc(n.title)+'</b>'+esc(n.detail)+'</div>'+
+  (n.key==='view'?'<button class="btn sm" data-rebase>View is fine</button>':'')+(n.key==='noalert'?'<button class="btn sm" data-go="settings">Set up</button>':'')+(n.key==='camstuck'?'<button class="btn sm" id="n-rs">Restart monitor</button>':'')+'</div>').join('');
+ // tiles
+ push('cpu',sy.cpu);push('temp',sy.temp);push('mem',sy.mem&&sy.mem.used_pct);push('load',sy.load&&sy.load[0]);push('fps',S.fps);push('wifi',sy.wifi_dbm);
+ setKpi('last',S.last_flash?({G:'Green',R:'Red',U:'Unclear'}[S.last_flash.colour]):'none yet',S.last_flash?dur(S.last_flash.ago)+' ago · '+S.last_flash.ms+' ms long':'no flash seen yet',S.last_flash&&S.last_flash.colour==='R'?'warning':'');
+ setKpi('period',S.period?S.period+' s':'-','normal: '+(CFG?CFG.detection.period_min+'-'+CFG.detection.period_max+' s':'2-10 s'),S.period&&CFG&&(S.period<CFG.detection.period_min||S.period>CFG.detection.period_max)?'warning':'');
+ setKpi('fpm',S.flashes_min.G+' / '+S.flashes_min.R,'green / red flashes, last 60 s');
+ const noPic=S.frame_age==null||S.frame_age>15;
+ setKpi('cam',noPic?'No picture':S.fps+' fps',noPic?'check the camera':(sd.dropped?sd.dropped+' frames dropped/min':'asked for '+S.target_fps+' fps'),noPic?'critical':(sd.dropped>S.target_fps*6?'warning':'ok'),'fps');
+ setKpi('cpu',sy.cpu==null?'-':sy.cpu+' %',sy.load?'load '+sy.load[0]+' · monitor '+(sy.mon&&sy.mon.cpu!=null?sy.mon.cpu+' %':'-'):'',thr(sy.cpu,70,90),'cpu');
+ setKpi('mem',sy.mem?sy.mem.used_pct+' %':'-',sy.mem?sy.mem.avail_mb+' MB free'+(sy.mem.swap_used_mb>50?' · swap '+sy.mem.swap_used_mb+' MB':''):'',sy.mem?(sy.mem.avail_mb<30?'critical':sy.mem.avail_mb<60?'warning':'ok'):'','mem');
+ setKpi('temp',sy.temp==null?'-':sy.temp+' °C',sd.throttled&1?'UNDER-VOLTAGE now':(sd.throttled&0x10000?'under-voltage earlier':'power OK'),sd.throttled&1?'critical':thr(sy.temp,70,80)||(sd.throttled&0x10000?'warning':''),'temp');
+ const w=sy.wifi_dbm;setKpi('wifi',w==null?'-':w+' dBm',w==null?'':w>-55?'excellent':w>-67?'good':w>-75?'fair':'weak',w==null?'':w<-80?'critical':w<-70?'warning':'ok','wifi');
+ setKpi('disk',sd.disk_free_mb==null?'-':(sd.disk_free_mb/1024).toFixed(1)+' GB free','',sd.disk_free_mb!=null&&sd.disk_free_mb<2048?'warning':'');
+ setKpi('sound',S.audio.enabled?S.audio.beeps+' beeps':'Off',S.audio.enabled?'level '+S.audio.rms+(S.audio.tone?' · '+S.audio.tone[0]+' Hz':''):'switch on in Settings');window.AUD=S.audio.enabled?'level '+S.audio.rms:'off';
+ const ar=S.alerts.results[0];setKpi('alerts',S.alerts.channels.length?S.alerts.channels.join(', '):'Not set',ar?(ar.ok?'last: ':'LAST FAILED: ')+ar.channel+' '+new Date(ar.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'',S.alerts.channels.length?(ar&&!ar.ok?'critical':'ok'):'warning');
+ setKpi('up',dur(S.uptime),'version '+S.version);
+ // controls
+ $('t-zoom').textContent=S.zoomed?'Zoom out':'Zoom in';$('b-find').disabled=!!S.finding||!!edit;
+ $('vmsg').style.display=live&&noPic?'flex':'none';
+ if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
+ renderChecks();renderSetup();renderCab();devSummary();
+ if(tab==='overview'){drawOverlay();drawStrip()}}
+$('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
+ if(e.target.id==='n-rs')restartMonitor()};
+/* ---------- readiness-first overview ---------- */
+let BEEPS=[];
+const WORD={ok:'OK',warning:'Check',critical:'Problem',info:'Starting'};
+function chkCard(title,lvl,badge,val,sub,extra){return'<div class="card chk '+lvl+'"><div class="ch"><span>'+title+'</span><span class="cb '+lvl+'">'+esc(badge)+'</span></div><div class="cv">'+val+'</div><div class="cs">'+sub+'</div>'+(extra||'')+'</div>'}
+const worst=a=>a.includes('critical')?'critical':a.includes('warning')?'warning':a.includes('ok')?'ok':'none';
+function daysTxt(d){return d<0?'expired '+(-d)+' d ago':d===0?'expires today':'in '+d+' days'}
+function renderChecks(){if(!S)return;const sy=S.sys||{},sd=S.system||{},ex=S.expiry||{},lf=S.last_flash;
+ const c1=chkCard('AED status light',S.level,WORD[S.level]||'',lf?({G:'Green flash',R:'Red flash',U:'Colour unclear'}[lf.colour]):'No flash yet',lf?'Last flash '+dur(lf.ago)+' ago'+(S.period?' · every '+S.period+' s':''):'Waiting for the status light');
+ let c2;if(!S.audio.enabled)c2=chkCard('Beeps','info','Off','Microphone off','Switch it on in Settings','<button class="btn sm" data-set="sound">Sound settings</button>');
+ else{const last=BEEPS[0],n24=BEEPS.filter(x=>x.ts>S.now-86400).length,cap=BEEPS.length>=200&&n24>=200,now=last&&S.now-last.ts<120;
+  c2=chkCard('Beeps',now?'warning':'ok',now?'Beeping':'Quiet',last?'Last beep '+dur(S.now-last.ts)+' ago':'No beeps heard',(cap?'200+':n24)+' in the last 24 h')}
+ const p=ex.pads||{},b=ex.battery||{};let c3;
+ if(p.days==null&&b.days==null)c3=chkCard('Pads & battery','none','Not set','Enter the dates','You get a reminder before they expire.','<button class="btn sm" data-set="site">Enter dates</button>');
+ else{const items=[['Pads',p],['Battery',b]].filter(x=>x[1].days!=null).sort((x,y)=>x[1].days-y[1].days),n=items[0],o=items[1];
+  c3=chkCard('Pads & battery',worst(items.map(x=>x[1].level)),n[1].days<=0?'Expired':n[1].days+' days',n[0]+' '+daysTxt(n[1].days),o?o[0]+' '+daysTxt(o[1].days):(p.days==null?'Battery date only':'Pad date not set'))}
+ const uv=sd.throttled&1,uv2=sd.throttled&0x10000,hot=sy.temp!=null&&sy.temp>=80;
+ const c4=chkCard('Cabinet',uv||hot?'critical':uv2||(sy.temp!=null&&sy.temp>=70)?'warning':'ok',uv||hot?'Problem':uv2?'Check':'OK',uv?'Power problem':'Power OK',(sy.temp!=null?sy.temp+' °C · ':'')+(sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm · ':'')+'door sensor not fitted');
+ $('checks').innerHTML=c1+c2+c3+c4}
+function renderSetup(){if(!S)return;const ex=S.expiry||{},st=S.site||{};
+ const items=[['Status light found',!!S.roi,'camera','Find the light'],['Alerts set up',S.alerts.channels.length>0,'channels','Set up alerts'],['Cabinet details entered',!!(st.location&&st.aed_model),'site','Enter details'],
+  ['Pad and battery dates entered',!!((ex.pads||{}).date&&(ex.battery||{}).date),'site','Enter dates'],['Microphone listening for beeps',!!S.audio.enabled,'sound','Sound settings']];
+ const n=items.filter(x=>x[1]).length;$('setup').classList.toggle('hidden',n===items.length);if(n===items.length)return;
+ $('setup').innerHTML='<h2>Finish setting up this cabinet · '+n+' of '+items.length+' done</h2><div class="pbar"><i style="width:'+(n/items.length*100)+'%"></i></div><ul class="todo">'+
+  items.map(x=>'<li class="'+(x[1]?'done':'')+'"><span class="tick"></span>'+esc(x[0])+(x[1]?'':'<button class="btn sm" data-set="'+x[2]+'">'+x[3]+'</button>')+'</li>').join('')+'</ul>'}
+function renderCab(){if(!S)return;const st=S.site||{};
+ const rows=[['Name',st.name],['Location',st.location],['AED',st.aed_model],['Serial',st.aed_serial],['Installed',st.installed],['Last service',st.last_service],['Service contact',st.contact]].filter(r=>r[1]);
+ $('cab').innerHTML=rows.map(r=>'<span>'+r[0]+'</span><b>'+esc(r[1])+'</b>').join('')+(rows.length<3?'<span></span><b class="muted" style="font-weight:400">Add the location, AED model and service details in Settings, so everyone knows which cabinet this is.</b>':'')}
+function devSummary(){if(!S)return;const sy=S.sys||{},ks=[...document.querySelectorAll('#kpis .kpi')].filter(k=>k.id!=='k-alerts').map(k=>k.classList.contains('critical')?'critical':k.classList.contains('warning')?'warning':'ok'),w=worst(ks);
+ const st=$('dh-state');st.className='pill';st.style.cssText='';st.innerHTML='<i style="background:var(--'+(w==='critical'?'critical':w==='warning'?'warning':'ok')+')"></i>'+(w==='critical'?'Problem':w==='warning'?'Needs a look':'All systems healthy');
+ $('dh-fps').textContent=(S.fps||0)+' fps';$('dh-cpu').textContent='CPU '+(sy.cpu==null?'-':sy.cpu+' %');$('dh-temp').textContent=sy.temp==null?'Temp -':sy.temp+' °C';$('dh-net').textContent=sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm':'Wired / no Wi-Fi'}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-set]');if(g){secId=g.dataset.set;showTab('settings')}});
