@@ -61,7 +61,7 @@ function renderChecks(){if(!S)return;const sy=S.sys||{},sd=S.system||{},ex=S.exp
  const c1=chkCard('AED status light',S.level,WORD[S.level]||'',lf?({G:'Green flash',R:'Red flash',U:'Colour unclear'}[lf.colour]):'No flash yet',lf?'Last flash '+dur(lf.ago)+' ago'+(S.period?' · every '+S.period+' s':''):'Waiting for the status light');
  let c2;if(!S.audio.enabled)c2=chkCard('Beeps','info','Off','Microphone off','Switch it on in Settings','<button class="btn sm" data-set="sound">Sound settings</button>');
  else{const last=BEEPS[0],n24=BEEPS.filter(x=>x.ts>S.now-86400).length,cap=BEEPS.length>=200&&n24>=200,now=last&&S.now-last.ts<120;
-  c2=chkCard('Beeps',now?'warning':'ok',now?'Beeping':'Quiet',last?'Last beep '+dur(S.now-last.ts)+' ago':'No beeps heard',(cap?'200+':n24)+' in the last 24 h')}
+  c2=chkCard('Beeps',now?'warning':'ok',now?'Beeping':'Quiet',last?'Last beep '+dur(S.now-last.ts)+' ago':'No beeps heard',(S.audio.window?'Last chirp window: '+S.audio.window.count+' of '+S.audio.window.of+' caught · ':'')+(cap?'200+':n24)+' in the last 24 h')}
  const p=ex.pads||{},b=ex.battery||{};let c3;
  if(p.days==null&&b.days==null)c3=chkCard('Pads & battery','none','Not set','Enter the dates','You get a reminder before they expire.','<button class="btn sm" data-set="site">Enter dates</button>');
  else{const items=[['Pads',p],['Battery',b]].filter(x=>x[1].days!=null).sort((x,y)=>x[1].days-y[1].days),n=items[0],o=items[1];

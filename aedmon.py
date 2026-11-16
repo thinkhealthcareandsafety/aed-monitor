@@ -1999,8 +1999,38 @@ class Monitor:
     # ---- decision ----
     @staticmethod
     def period_of(times):
+        """Typical time between indications. A Defibtech 'double blink' is two quick flashes (under 1.5 s apart)
+        that count as ONE indication, so pairs are merged before the period is measured."""
+        times = sorted(times)
+        starts = [t for i, t in enumerate(times) if i == 0 or t - times[i - 1] >= 1.5]
+        if len(starts) < len(times) and len(starts) >= 2:
+            times = starts
         diffs = [b - a for a, b in zip(times, times[1:]) if b - a > 0.3]
         return round(statistics.median(diffs), 1) if diffs else None
+
+    def chirp_windows(self, gap=300):
+        """Chirp windows seen: [(start, last_beep, beeps_caught)] oldest first. The AED chirps 6 times, 10 s apart,
+        in a 60 s window about every 30 minutes while it needs attention. Beeps more than `gap` s apart = new window."""
+        out = []
+        for b in sorted(self.beeps):
+            if out and b - out[-1][1] <= gap:
+                out[-1][1] = b
+                out[-1][2] += 1
+            else:
+                out.append([b, b, 1])
+        return [tuple(w) for w in out]
+
+    def _chirp_check(self, now, status):
+        """While the light says 'attention', a chirp window should come about every 31 minutes. Missing for 40 min
+        means the beep detection (or the microphone) probably has a problem. Not alerted: only a notice."""
+        w = self.chirp_windows()
+        if (self.cfg["audio"]["enabled"] and status == "ATTENTION" and w and now - self.started > 2400
+                and now - w[-1][1] > 2400):
+            self.set_notice("nochirp", "warning", "No chirp heard for %s" % fmt_dur(now - w[-1][1]),
+                            "The light shows attention, so the AED should chirp about every 31 minutes. "
+                            "Check the microphone (Settings, Sound).", alert=False)
+        else:
+            self.clear_notice("nochirp")
 
     def flash_summary(self, now, secs):
         recent = [e for e in self.flashes if now - e[0] <= secs]
@@ -2141,6 +2171,9 @@ class Monitor:
         if now - self.last_health >= 60:
             self.last_health = now
             self._health_check()
+        if now - getattr(self, "last_chirp", -1e9) >= 60:
+            self.last_chirp = now
+            self._chirp_check(now, status)
         if now - getattr(self, "last_expiry", -1e9) >= 3600:
             self.last_expiry = now
             self._expiry_check()
@@ -2355,7 +2388,9 @@ class Monitor:
                          "std": None if self.view_std is None else round(self.view_std, 1)},
                 "audio": {"enabled": self.cfg["audio"]["enabled"],
                           "rms": round(self.audio_rms), "tone": self.audio_tone,
-                          "beeps": self.beeps_in(now)},
+                          "beeps": self.beeps_in(now),
+                          "window": (lambda w: {"count": w[-1][2], "of": 6, "ago": round(now - w[-1][1]),
+                                                "windows": len(w)} if w else None)(self.chirp_windows())},
                 "alerts": {"channels": self.alerter.channels(), "active": self.alerter.active,
                            "results": list(self.alerter.results)[:20]},
                 "notices": [dict(v, key=k) for k, v in self.notices.items()],
