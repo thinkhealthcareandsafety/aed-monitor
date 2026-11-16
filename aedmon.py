@@ -3092,6 +3092,24 @@ def dashboard_command(args):
     left = state.get("minutes_left")
     print("Dashboard is ON %s." % ("until you switch it off (--dashboard off)" if left is None else
                                    "for %d minutes (then it switches off by itself)" % left))
+    try:
+        with open(args.config) as f:
+            bound = json.load(f)["web"].get("host", "")
+    except (OSError, ValueError, KeyError):
+        bound = ""
+    if bound in ("127.0.0.1", "localhost", "::1"):      # secure-access.sh is on: only the Tailscale HTTPS address works
+        try:
+            dns = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True,
+                                            timeout=5).stdout)["Self"]["DNSName"].rstrip(".")
+            print("  https://%s/   (encrypted, through Tailscale)" % dns)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            print("  Open the https://...ts.net address (see: tailscale serve status)")
+        try:
+            with open(args.config) as f:
+                print("Password:", json.load(f)["web"]["password"] or "(none)", "  (any user name)")
+        except (OSError, ValueError, KeyError):
+            pass
+        return
     names = [socket.gethostname()]
     for cmdline in (["tailscale", "ip", "-4"], ["hostname", "-I"]):
         try:
