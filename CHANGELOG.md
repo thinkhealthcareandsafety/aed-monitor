@@ -1,0 +1,23 @@
+# Changelog
+
+Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
+
+## 4.3.0 (2026-11-16)
+- Dashboard rebuilt as modules: `dashboard.html` (markup), `ui/app.css`, `ui/js/*.js`; strict content security policy.
+- Accessibility: WCAG 2.x AA checked with axe (0 violations on all pages, light and dark, desktop and phone); labels, landmarks, skip link, screen-reader announcements, keyboard focus, 44 px touch targets, reduced motion.
+- Loading, error ("Try again") and offline states on every page.
+- Defibtech signal handling: a double blink counts as one indication; chirp windows tracked ("N of 6 caught"); "no chirp heard" notice when the light says Attention but no chirp window comes for 40 minutes.
+- `secure-access.sh on|off|status`: dashboard only through Tailscale HTTPS; `--dashboard` prints the https address.
+- Docs folder added (`docs/`).
+
+## 4.2.0 (2026-11-13)
+- Readiness-first Overview: status check cards, setup checklist, cabinet details, folded device health.
+- Cabinet details and pads / battery expiry dates with reminders (90, 60, 30, 14, 7 days and the day).
+
+## 4.1.x (2026-11-02 to 2026-11-12)
+- Beep detector: calibrated on the measured AED chirp (about 2120 to 2760 Hz rise, 0.1 to 0.15 s), overlapping 50 ms slices, rising-pitch check over 3+ frames, follow-the-beat rescan (kinds: strict, rhythm, backfill).
+- Tools: `beepcal.py`, `beepreport.py`, `camtest.py`.
+- New-Pi set-up: `pi-files/`, `install-pi.sh` (CPU limit by cores, network-first start, Wi-Fi watchdog).
+- Beep log, Beeps card, CSV download.
+
+Older history: see `git log`.

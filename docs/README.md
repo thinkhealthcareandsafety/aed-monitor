@@ -1,0 +1,15 @@
+# Documentation index
+
+| File | What is in it |
+|---|---|
+| [../README.md](../README.md) | What the project is and how to start |
+| [../COMMANDS.md](../COMMANDS.md) | Every command, and where it runs (Pi or laptop) |
+| [../CHANGELOG.md](../CHANGELOG.md) | What changed in each version |
+| [decisions.md](decisions.md) | Choices we made and why |
+| [roadmap.md](roadmap.md) | What is done and what remains for enterprise level |
+| [hardware.md](hardware.md) | Parts list, wiring pictures, cabinet layout |
+| [defibtech-signals.md](defibtech-signals.md) | How the Lifeline signals "needs attention" |
+| [central-system.md](central-system.md) | Design of the central system for many cabinets |
+| [security.md](security.md) | Security features now and what is still to add |
+
+Rules for this repository: never commit passwords, keys or `aedmon_config.json`; one commit per change with a clear message; update `CHANGELOG.md` and these docs in the same commit as the change.

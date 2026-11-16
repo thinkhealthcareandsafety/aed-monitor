@@ -1,0 +1,24 @@
+# Roadmap to enterprise level
+
+## Done
+- Monitor: camera flash detection and beep detection, alerts (Telegram, WhatsApp, email, webhook, ping URL)
+- Dashboard redesign, accessibility, loading / error / offline states
+- Pads and battery expiry reminders
+- Defibtech double-blink and chirp-window handling
+- Software watchdog, Wi-Fi watchdog, one-command install and update
+- Login lock-out, request-forgery check, content security policy, Tailscale HTTPS script
+
+## Remaining (priority order)
+1. Soak test: 2 weeks on the 3B+; count missed flashes, false alarms, missed beeps, restarts, power cuts
+2. Hardware reliability: hardware watchdog, read-only or industrial SD card, heat-managed enclosure
+3. Central fleet system (see central-system.md)
+4. User accounts, roles, audit log, optional two-factor login
+5. Signed updates, staged rollout, rollback
+6. Emergency call button: baresip, per-cabinet call list, call log
+7. Door sensor code (GPIO17) and the Cabinet card
+8. Alert escalation and acknowledgement
+9. False-alarm button and weekly false-alarm rate
+10. Maintenance log and "due soon" list
+11. Automated tests saved in the repo (detector, server, UI) and a 10-site simulation
+12. Installation guide, service manual, privacy note, legal review (India, Malaysia)
+13. Support tools: remote logs, runbook, monitoring of the central system
