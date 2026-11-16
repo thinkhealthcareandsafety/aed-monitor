@@ -106,6 +106,17 @@ If the Pi has no Wi-Fi for 3 minutes it opens its own network `AED-Setup-aedpi`.
 
 Turn Tailscale on at the laptop too (same account), then use `ssh sumit@aedpi`.
 
+### Encrypted dashboard (HTTPS through Tailscale) (PI)
+By default the dashboard is plain HTTP on the whole network. To make it reachable only through Tailscale, encrypted:
+
+| What | Command |
+|---|---|
+| Switch on (needs "Enable HTTPS" once in the Tailscale admin page, DNS) | `./secure-access.sh on` |
+| Show what is set | `./secure-access.sh status` |
+| Back to plain HTTP on the local network | `./secure-access.sh off` |
+
+After `on`, open the `https://<name>.<tailnet>.ts.net` address it prints, from a device with Tailscale on. `http://aedpi:8080` stops working until you run `off`.
+
 ## 9. Power (PI)
 
 | What | Command |
