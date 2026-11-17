@@ -18,5 +18,7 @@ Soldering: header pins on the INMP441 and the amplifier; wires to the button lug
 - Cabinet layout: ![cabinet](img/cabinet_layout.png)
 - Door sensor wiring: ![door sensor](img/door_sensor_wiring.png)
 - Speaker amplifier wiring: ![amplifier](img/max98357a_wiring_pi3bplus.png)
+- INMP441 microphone wiring (VDD pin 1, GND pin 34, SCK pin 12, WS pin 35, SD pin 38, L/R to GND): ![microphone](img/inmp441_wiring_pi3bplus.png)
+  The pins on the module must be soldered; keep the small sound hole on the back clear.
 
 The call button, speaker and door sensor are planned and not yet in the code.
