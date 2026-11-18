@@ -1814,7 +1814,8 @@ class Monitor:
                                 floor = rms
                             # candidate window; the whole beep is judged at its end. A real chirp is also much
                             # louder than the noise floor (ours: 19000 against 1200; false beeps were 900-1600).
-                            on = ratio >= 0.7 * a.get("snr", 6) and rms >= a.get("loud_x", 3) * floor
+                            on = (ratio >= 0.7 * a.get("snr", 6) and rms >= a.get("loud_x", 3) * floor
+                                  and rms >= a.get("min_rms", 0))      # absolute minimum: a very quiet microphone must not turn tiny blips into beeps
                             if not on:
                                 floor = 0.9975 * floor + 0.0025 * rms
                             if not on:
