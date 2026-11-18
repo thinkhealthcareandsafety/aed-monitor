@@ -20,5 +20,8 @@ Soldering: header pins on the INMP441 and the amplifier; wires to the button lug
 - Speaker amplifier wiring: ![amplifier](img/max98357a_wiring_pi3bplus.png)
 - INMP441 microphone wiring (VDD pin 1, GND pin 34, SCK pin 12, WS pin 35, SD pin 38, L/R to GND): ![microphone](img/inmp441_wiring_pi3bplus.png)
   The pins on the module must be soldered; keep the small sound hole on the back clear.
+- Call button wiring (GPIO27 = pin 13, GND = pin 14): ![button](img/button_wiring.png)
+
+Microphone status (2026-11): the INMP441 works on the Pi 3B+ (overlay `googlevoicehat-soundcard`, card `sndrpigooglevoi`, left channel). Its solder joints must be separate (no bridges). The monitor uses `audio.device = plughw:CARD=sndrpigooglevoi,DEV=0`; the detector needs recalibration for this microphone (`beepcal.py`).
 
 The call button, speaker and door sensor are planned and not yet in the code.
