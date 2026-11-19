@@ -82,7 +82,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.4.0"
+VERSION = "4.5.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -2063,6 +2063,52 @@ class Monitor:
         else:
             self.clear_notice("nochirp")
 
+    def forecast(self, now):
+        """What to expect next. Estimates from what was measured: the flash rhythm, the chirp rhythm and the
+        daily 'still running' message. 'eta' is seconds from now (negative = late)."""
+        out = {"flash": None, "beep": None, "heartbeat": None}
+        last = self.flashes[-1] if self.flashes else None
+        fl = self.flash_summary(now, 60)
+        p = self.period_of(fl["G"] or fl["R"] or fl["U"])
+        if last and p:
+            late = now - last[0]
+            eta = p - (late % p) if late < 3 * p + 2 else p - late
+            out["flash"] = {"period": p, "eta": round(eta, 1), "colour": last[1],
+                            "overdue": late > 3 * p + 2, "late": round(late)}
+        if self.cfg["audio"]["enabled"]:
+            if self.status in ("ATTENTION", "SERVICE", "DARK", "IRREGULAR"):
+                w = self.chirp_windows()
+                if w:
+                    cur = w[-1]
+                    inw = sorted(b for b in self.beeps if b >= cur[0])
+                    steps = [b - a for a, b in zip(inw, inw[1:]) if 5 <= b - a <= 15]
+                    step = statistics.median(steps) if steps else 10.0
+                    ago = now - cur[1]
+                    starts = [b[0] for b in w]
+                    gaps = [b - a for a, b in zip(starts, starts[1:]) if 600 <= b - a <= 7200]
+                    interval = statistics.median(gaps) if gaps else 1860.0
+                    if cur[2] < 6 and ago <= step * 2.5:
+                        out["beep"] = {"kind": "chirp", "eta": round(step - ago, 1), "step": round(step, 1),
+                                       "count": cur[2], "of": 6, "basis": "measured" if steps else "typical"}
+                    else:
+                        eta = cur[0] + interval - now
+                        out["beep"] = {"kind": "burst", "eta": round(eta), "interval": round(interval),
+                                       "count": cur[2], "of": 6, "last_ago": round(ago),
+                                       "basis": "measured" if gaps else "typical",
+                                       "overdue": eta < -0.25 * interval}
+                else:
+                    out["beep"] = {"kind": "none_yet"}
+            else:
+                out["beep"] = {"kind": "quiet"}                 # healthy AED: no chirps expected
+        hb = self.cfg["alerts"].get("heartbeat_hour", -1)
+        if hb is not None and hb >= 0:
+            lt = time.localtime()
+            left = ((hb - lt.tm_hour) * 3600 - lt.tm_min * 60 - lt.tm_sec) % 86400
+            if lt.tm_hour == hb and self.alerter.last_heartbeat_day == lt.tm_yday:
+                left = 86400 - (lt.tm_min * 60 + lt.tm_sec)      # today's message is already sent
+            out["heartbeat"] = {"eta": left, "hour": hb}
+        return out
+
     def flash_summary(self, now, secs):
         recent = [e for e in self.flashes if now - e[0] <= secs]
         out = {"R": [], "G": [], "U": []}
@@ -2408,6 +2454,7 @@ class Monitor:
                 "last_flash": {"colour": last[1], "ago": round(now - last[0], 1),
                                "ms": round(last[2] * 1000)} if last else None,
                 "light": self.light,
+                "forecast": self.forecast(now),
                 "roi": self.cfg["detection"]["roi"],
                 "zoomed": self.cfg["camera"]["crop"] != [0.0, 0.0, 1.0, 1.0],
                 "finding": round(max(self.find_until - now, 0)) if self.find_until else 0,

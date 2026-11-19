@@ -47,7 +47,7 @@ function render(){
  $('t-zoom').textContent=S.zoomed?'Zoom out':'Zoom in';$('b-find').disabled=!!S.finding||!!edit;
  $('vmsg').style.display=live&&noPic?'flex':'none';
  if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
- renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();
+ renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();renderForecast();
  if(tab==='overview'){drawOverlay();drawStrip()}}
 $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
  if(e.target.id==='n-rs')restartMonitor()};
@@ -104,3 +104,19 @@ function renderSummary(){if(!S)return;const ex=S.expiry||{},ar=S.alerts.results[
   exp('Pads',ex.pads)+exp('Battery',ex.battery)+
   chip('Remote access',ts?(ts.online?'Tailscale '+ts.ip:'Tailscale offline'):'Tailscale not set',ts?(ts.online?'ok':'warning'):'warning')+
   (n.host?chip('Device',n.host):'')}
+
+/* ---------- what to expect next ---------- */
+function eta(s){return s>=0?'in '+dur(s):dur(-s)+' late'}
+function clock(sec){return new Date((S.now+sec)*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+function renderForecast(){const f=S&&S.forecast;if(!f)return;
+ const chip=(l,v,sub,lvl)=>'<div class="sumchip '+(lvl||'')+'"><span>'+esc(l)+'</span><b>'+esc(v)+'</b><small>'+esc(sub||'')+'</small></div>',c=[];
+ const fl=f.flash;
+ c.push(fl?chip('Next status flash',fl.overdue?'Missing':eta(fl.eta),fl.overdue?'last seen '+dur(fl.late)+' ago':'about every '+fl.period+' s',fl.overdue?'critical':'ok'):chip('Next status flash','Learning','needs a few flashes'));
+ const b=f.beep;
+ if(!b)c.push(chip('Next AED chirp','Sound is off','turn on in Settings, Sound','info'));
+ else if(b.kind==='quiet')c.push(chip('Next AED chirp','None expected','the AED reports ready','ok'));
+ else if(b.kind==='none_yet')c.push(chip('Next AED chirp','Learning','waiting for the first chirp','info'));
+ else if(b.kind==='chirp')c.push(chip('Next AED chirp',eta(b.eta),b.count+' of '+b.of+' heard, one every '+b.step+' s','warning'));
+ else c.push(chip('Next chirp burst',b.overdue?'Overdue by '+dur(-b.eta):eta(b.eta),(b.eta>0?'about '+clock(b.eta)+' · ':'')+'every '+dur(b.interval)+(b.basis==='typical'?' (typical)':' (measured)'),b.overdue?'critical':'warning'));
+ const hb=f.heartbeat;c.push(hb?chip('Next daily check message',eta(hb.eta),'around '+String(hb.hour).padStart(2,'0')+':00','info'):chip('Next daily check message','Off','set in Alert rules'));
+ $('fcbar').innerHTML=c.join('');$('fc-basis').textContent='estimates'}

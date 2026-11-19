@@ -9,6 +9,12 @@ Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the botto
 - Beep detector: absolute minimum loudness (`audio.min_rms`) now also applies with numpy, so a very quiet microphone gives no false beeps.
 - Docs: `RESEARCH_REPORT` (md and pdf), `PROJECT_CONTEXT`.
 
+## 4.5.0 (2026-11-19)
+
+- Dashboard Overview: new "What to expect next" card. It estimates the next status flash, the next AED chirp
+  (or the next 30-minute chirp burst, and says when one is overdue) and the next daily check message,
+  from the rhythm the monitor has measured. `/api/state` has a new `forecast` field.
+
 ## 4.4.0 (2026-11-19)
 - Overview: Camera status card (speed against target, last 5 minutes, newest picture age, picture size, dropped frames, camera restarts).
 - Overview: summary strip (status, running time, last flash, last alert, pads and battery days left, Tailscale address, device name).

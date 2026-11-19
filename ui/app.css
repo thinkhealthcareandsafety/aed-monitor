@@ -162,3 +162,5 @@ details.dh>summary .grow{flex:1}details.dh[open]>summary{margin-bottom:12px}deta
 .sumbar{display:flex;gap:10px;flex-wrap:wrap}.sumchip{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--lvl,var(--line));border-radius:10px;padding:7px 12px;min-width:118px;flex:1 1 118px}
 .sumchip span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.sumchip b{font-size:15px;overflow-wrap:anywhere}
 .sumchip.ok{--lvl:var(--ok)}.sumchip.warning{--lvl:var(--warning)}.sumchip.critical{--lvl:var(--critical)}.sumchip.info{--lvl:var(--info)}
+
+.sumchip small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
