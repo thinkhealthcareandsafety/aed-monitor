@@ -8,16 +8,19 @@ and the gap between beeps. Use it to see which sounds are real AED beeps and whi
     python3 beepwatch.py 60                    listen for 60 minutes (0 = until you stop it)
     python3 beepwatch.py --device mic_plug     choose the sound device (default: audio.device from aedmon_config.json)
     python3 beepwatch.py --file sound.raw      analyse a recording (8 kHz, 16-bit mono .raw or a WAV) instead
+    python3 beepwatch.py 0 --quiet &           keep listening in the background (stop: pkill -INT -f beepwatch.py)
 
 The microphone can be used by one program at a time. Stop the monitor first (sudo systemctl stop aed-monitor)
 or use a shared device (see COMMANDS.md). Needs python3-numpy and alsa-utils.
 
 Output files (folder data/): beepwatch_<time>.log (this screen), _events.csv (every sound event), _10s.csv (every
-10-second row). The detector here follows the same ideas as aedmon.py (narrow pitch peak above the noise, louder
+10-second row), and beepsec/beepsec_<date>.csv: ONE LINE PER SECOND, a new file every day, files older than
+--keep-days (default 7) are deleted by itself. If the microphone drops out it is reopened every 5 seconds. The detector here follows the same ideas as aedmon.py (narrow pitch peak above the noise, louder
 than the noise floor, pitch rises, short) but it is a measuring tool: it never changes any setting.
 """
 import argparse
 import csv
+import datetime
 import json
 import os
 import signal
@@ -75,27 +78,80 @@ def chunks_from_file(path):
 
 
 def chunks_from_mic(device):
+    """Yield HOP-sample pieces from the microphone. If it drops out, yield "LOST:<why>" and reopen after 5 s."""
     cmd = ["arecord", "-q", "-D", device, "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    try:
-        while not STOP:
-            raw = proc.stdout.read(HOP * 2)
-            if len(raw) < HOP * 2:
-                if STOP:                      # Ctrl+C also stops arecord: not an error
-                    return
-                err = proc.stderr.read(2000).decode(errors="replace").strip()
-                sys.exit("The microphone stopped: %s\n(Is the monitor still using it? "
-                         "sudo systemctl stop aed-monitor)" % (err or "no sound"))
-            yield np.frombuffer(raw, dtype="<i2")
-    finally:
-        proc.kill()
-        proc.wait()
+    while not STOP:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            while not STOP:
+                raw = proc.stdout.read(HOP * 2)
+                if len(raw) < HOP * 2:
+                    break
+                yield np.frombuffer(raw, dtype="<i2")
+            if STOP:
+                return                        # Ctrl+C also stops arecord: not an error
+            err = proc.stderr.read(2000).decode(errors="replace").strip().splitlines()
+            yield "LOST:" + (err[-1] if err else "no sound")
+        finally:
+            proc.kill()
+            proc.wait()
+        for _ in range(50):                   # wait 5 s, but react to Ctrl+C quickly
+            if STOP:
+                return
+            time.sleep(0.1)
+
+
+class SecLog:
+    """One line per second, a new file every day (data/beepsec/beepsec_YYYY-MM-DD.csv); old files are deleted."""
+    HEAD = ["time", "rms_mean", "rms_max", "peak", "floor", "loudest_hz", "tone_max", "loud_windows", "event"]
+
+    def __init__(self, folder, keep_days, fixed_path=None):
+        self.folder, self.keep, self.fixed = folder, keep_days, fixed_path
+        self.day, self.f, self.w = None, None, None
+        os.makedirs(folder, exist_ok=True)
+        self.cleanup()
+
+    def cleanup(self):
+        limit = time.time() - self.keep * 86400
+        for base in (self.folder, os.path.dirname(self.folder)):
+            for name in os.listdir(base):
+                path = os.path.join(base, name)
+                if (name.startswith(("beepsec_", "beepwatch_")) and os.path.isfile(path)
+                        and os.path.getmtime(path) < limit):
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+
+    def write(self, stamp, row, day):
+        if self.fixed:
+            if self.f is None:
+                self.f = open(self.fixed, "w", newline="", buffering=1)
+                self.w = csv.writer(self.f)
+                self.w.writerow(self.HEAD)
+        elif day != self.day:
+            if self.f:
+                self.f.close()
+                self.cleanup()
+            self.day = day
+            path = os.path.join(self.folder, "beepsec_%s.csv" % day)
+            new = not os.path.exists(path)
+            self.f = open(path, "a", newline="", buffering=1)     # line by line, flushed at once
+            self.w = csv.writer(self.f)
+            if new:
+                self.w.writerow(self.HEAD)
+        self.w.writerow([stamp] + row)
+
+    def close(self):
+        if self.f:
+            self.f.close()
 
 
 class Watcher:
-    def __init__(self, cfg, live, out_base, minutes):
-        self.cfg, self.live, self.minutes = cfg, live, minutes
+    def __init__(self, cfg, live, out_base, minutes, seclog, quiet=False):
+        self.cfg, self.live, self.minutes, self.seclog, self.quiet = cfg, live, minutes, seclog, quiet
         self.t_start = time.time()
+        self.gap_t = None
         self.log = open(out_base + ".log", "w", buffering=1)
         self.ev_csv = open(out_base + "_events.csv", "w", newline="", buffering=1)
         self.row_csv = open(out_base + "_10s.csv", "w", newline="", buffering=1)
@@ -112,14 +168,21 @@ class Watcher:
         self.t = 0.0                      # audio time of the end of the current window
         self.cur, self.off = None, 0
         self.row_end = ROW_S
+        self.sec_end = 1.0
+        self.sec = self.new_sec()
         self.row = {"rms": [], "peak": 0, "top": (0.0, 0), "events": 0, "beeps": 0}
         self.rows = []                    # (rms_mean) per row, for the summary
         self.beeps, self.rejected = [], []    # event dicts
         self.last_beep_t0 = None
 
     # ---- output helpers ----
+    @staticmethod
+    def new_sec():
+        return {"rms": [], "peak": 0, "tone": 0.0, "top": (0.0, 0.0), "loud": 0, "ev": ""}
+
     def say(self, text=""):
-        print(text, flush=True)
+        if not self.quiet:
+            print(text, flush=True)
         self.log.write(text + "\n")
 
     def label(self, sec):
@@ -128,8 +191,22 @@ class Watcher:
         return "%02d:%02d" % (sec // 60, sec % 60)
 
     # ---- per window ----
+    def lost(self, why):
+        """The microphone dropped out: close any open sound, note it, start over when it comes back."""
+        if self.cur is not None:
+            self.finish_event()
+        self.prev = None
+        self.gap_t = time.time()
+        self.say("  MICROPHONE LOST (%s), reopening every 5 s ..." % why)
+        self.sec["ev"] = ("MIC_LOST " + self.sec["ev"]).strip()
+
     def feed(self, fresh):
+        if isinstance(fresh, str):
+            return self.lost(fresh[5:])
         if self.prev is None:
+            if self.gap_t:                    # the microphone is back: the audio clock stood still meanwhile
+                self.t_start += time.time() - self.gap_t
+                self.gap_t = None
             self.prev = fresh
             return
         raw = np.concatenate((self.prev, fresh))
@@ -153,6 +230,13 @@ class Watcher:
         if not cand:
             self.floor = 0.9975 * self.floor + 0.0025 * max(rms, 1.0)
             self.bg = 0.985 * self.bg + 0.015 * band
+        sc = self.sec
+        sc["rms"].append(rms)
+        sc["peak"] = max(sc["peak"], peak)
+        sc["tone"] = max(sc["tone"], ratio)
+        sc["loud"] += int(cand)
+        if rms >= sc["top"][1]:
+            sc["top"] = (hz, rms)
         self.row["rms"].append(rms)
         self.row["peak"] = max(self.row["peak"], peak)
         if rms >= self.row["top"][1]:
@@ -170,6 +254,8 @@ class Watcher:
             self.off += 1
             if self.off * HOP_S >= QUIET_END:
                 self.finish_event()
+        while self.t >= self.sec_end:
+            self.flush_sec()
         if self.t >= self.row_end:
             self.flush_row()
 
@@ -211,6 +297,7 @@ class Watcher:
             ev["gap"] = None
             self.rejected.append(ev)
         self.row["events"] += 1
+        self.sec["ev"] = (self.sec["ev"] + " " + ("BEEP" if verdict == "BEEP" else "sound")).strip()
         self.say("  EVENT %s  %.2f s  %4d -> %4d Hz  rms %5.0f (x%.0f noise)  peak %5d  tone %5.1f  => %s%s%s" % (
             self.label(c["t0"]), length, f0, f1, c["rms"], times, c["peak"], c["ratio"],
             "BEEP" if verdict == "BEEP" else "not a beep",
@@ -219,6 +306,19 @@ class Watcher:
         self.evw.writerow([self.label(c["t0"]), round(length, 3), round(f0), round(f1), round(f1 - f0),
                            round(c["rms"]), c["peak"], round(c["ratio"], 1), round(times, 1), verdict,
                            "; ".join(why), "" if gap is None else round(gap, 1)])
+
+    def flush_sec(self):
+        sc = self.sec
+        arr = np.array(sc["rms"]) if sc["rms"] else np.zeros(1)
+        if self.live:
+            ts = self.t_start + self.sec_end - 1.0
+            stamp, day = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)), time.strftime("%Y-%m-%d", time.localtime(ts))
+        else:
+            stamp, day = self.label(int(self.sec_end - 1)), None
+        self.seclog.write(stamp, [round(float(arr.mean())), round(float(arr.max())), sc["peak"], round(self.floor),
+                                  round(sc["top"][0]), round(sc["tone"], 1), sc["loud"], sc["ev"]], day)
+        self.sec = self.new_sec()
+        self.sec_end += 1.0
 
     def flush_row(self):
         r = self.row
@@ -293,6 +393,7 @@ class Watcher:
         self.say("=" * 78)
         for f in (self.log, self.ev_csv, self.row_csv):
             f.close()
+        self.seclog.close()
 
 
 def main():
@@ -300,6 +401,8 @@ def main():
     ap.add_argument("minutes", nargs="?", type=float, default=120, help="how long to listen (0 = until you stop it)")
     ap.add_argument("--device", help="sound device (default: audio.device from aedmon_config.json)")
     ap.add_argument("--file", help="analyse a recording instead of listening")
+    ap.add_argument("--quiet", action="store_true", help="no screen output (for the background); files are still written")
+    ap.add_argument("--keep-days", type=int, default=7, help="delete beepwatch/beepsec files older than this (default 7)")
     args = ap.parse_args()
     cfg = load_audio_cfg()
     if args.device:
@@ -308,10 +411,18 @@ def main():
     signal.signal(signal.SIGTERM, on_signal)
     os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
     base = os.path.join(HERE, "data", "beepwatch_" + time.strftime("%Y%m%d-%H%M%S"))
-    w = Watcher(cfg, live=not args.file, out_base=base, minutes=args.minutes)
+    if not args.file:
+        try:
+            os.nice(10)                       # never take CPU from the monitor
+        except OSError:
+            pass
+    seclog = SecLog(os.path.join(HERE, "data", "beepsec"), args.keep_days,
+                    fixed_path=(base + "_sec.csv") if args.file else None)
+    w = Watcher(cfg, live=not args.file, out_base=base, minutes=args.minutes, seclog=seclog, quiet=args.quiet)
     w.say("beepwatch: %s | band %d-%d Hz | rise >= %d Hz | length <= %.2f s | tone >= %.1f | louder than noise x%.1f | min_rms %s" % (
         args.file or cfg["device"], w.lo, w.hi, cfg["sweep"], cfg["max_len"], 0.7 * cfg["snr"], cfg["loud_x"], cfg["min_rms"]))
     w.say("Each line = 10 seconds. rms = loudness, peak = loudest single sample, floor = learned noise level.")
+    w.say("One line per second goes to data/beepsec/ (new file each day, old ones deleted after %d days)." % args.keep_days)
     w.say("Stop any time with Ctrl+C: the summary is printed then.")
     w.say()
     source = chunks_from_file(args.file) if args.file else chunks_from_mic(cfg["device"])
