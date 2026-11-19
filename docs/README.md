@@ -3,6 +3,7 @@
 | File | What is in it |
 |---|---|
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | **Start here for an AI or a new developer**: the whole system in one file |
+| [RESEARCH_REPORT.md](RESEARCH_REPORT.md) | **Research report**: goal, design, decisions, what we built, test evidence, problems, current status, step-by-step plan, risks, cost |
 | [../README.md](../README.md) | What the project is and how to start |
 | [../COMMANDS.md](../COMMANDS.md) | Every command, and where it runs (Pi or laptop) |
 | [../CHANGELOG.md](../CHANGELOG.md) | What changed in each version |
