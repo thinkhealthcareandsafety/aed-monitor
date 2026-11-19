@@ -397,7 +397,7 @@ class Watcher:
         self.seclog.close()
 
 
-def report(path=None):
+def report(path=None, min_rms=None):
     """Print the summary from the saved events and 10-second files (works while beepwatch is still running)."""
     import glob
     data = os.path.join(HERE, "data")
@@ -415,6 +415,24 @@ def report(path=None):
     except OSError:
         pass
     num = lambda r, k: float(r[k]) if r.get(k) not in (None, "") else None
+    if min_rms is not None:
+        # judge again with another audio.min_rms: only that one rule changes, the gaps are measured again
+        secs = lambda lab: (lambda p: p[0] * 3600 + p[1] * 60 + (p[2] if len(p) > 2 else 0))(
+            [0] * (3 - len(lab.split(":"))) + [int(v) for v in lab.split(":")]) if len(lab.split(":")) == 3 else \
+            int(lab.split(":")[0]) * 60 + int(lab.split(":")[1])
+        prev, day = None, 0
+        for r in ev:
+            why = [w for w in (r["reasons"].split("; ") if r["reasons"] else []) if w != "below min_rms"]
+            if num(r, "rms") < min_rms:
+                why.append("below min_rms")
+            r["reasons"], r["verdict"], r["gap_s"] = "; ".join(why), ("BEEP" if not why else "no"), ""
+            if r["verdict"] == "BEEP":
+                t = secs(r["time"]) + day
+                if prev is not None and t < prev:
+                    day, t = day + 86400, t + 86400
+                r["gap_s"] = "" if prev is None else str(t - prev)
+                prev = t
+        print("(judged again with min_rms = %g)" % min_rms)
     beeps = [r for r in ev if r["verdict"] == "BEEP"]
     bad = [r for r in ev if r["verdict"] != "BEEP"]
     print("REPORT from %s" % os.path.basename(path))
@@ -462,6 +480,13 @@ def report(path=None):
                 why[w] = why.get(w, 0) + 1
         print("Why sounds were NOT beeps: " + ", ".join("%s %d" % kv for kv in sorted(why.items(), key=lambda kv: -kv[1])))
         print("  loudest not-a-beep: rms %.0f" % max(num(r, "rms") for r in bad))
+    if min_rms is not None and beeps:
+        print("Beeps with this min_rms (time, length, pitch, rms, gap to the previous beep):")
+        for r in beeps[:40]:
+            print("  %s %.2f s %s->%s Hz rms %s gap %s" % (r["time"], num(r, "length_s"), r["pitch_start_hz"],
+                                                           r["pitch_end_hz"], r["rms"], r["gap_s"] or "-"))
+        if len(beeps) > 40:
+            print("  ... %d more" % (len(beeps) - 40))
     print("Last 10 events:")
     for r in ev[-10:]:
         print("  %s %.2f s %s->%s Hz rms %s => %s %s" % (r["time"], num(r, "length_s"), r["pitch_start_hz"], r["pitch_end_hz"],
@@ -475,11 +500,12 @@ def main():
     ap.add_argument("--file", help="analyse a recording instead of listening")
     ap.add_argument("--report", nargs="?", const="latest", metavar="EVENTS_CSV",
                     help="print the summary so far from the saved files (newest run unless a file is given) and exit")
+    ap.add_argument("--min-rms", type=float, help="with --report: judge the saved events again with this audio.min_rms")
     ap.add_argument("--quiet", action="store_true", help="no screen output (for the background); files are still written")
     ap.add_argument("--keep-days", type=int, default=7, help="delete beepwatch/beepsec files older than this (default 7)")
     args = ap.parse_args()
     if args.report:
-        return report(args.report)
+        return report(args.report, args.min_rms)
     cfg = load_audio_cfg()
     if args.device:
         cfg["device"] = args.device
