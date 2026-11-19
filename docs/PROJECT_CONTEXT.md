@@ -157,7 +157,7 @@ Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.de
 - Pin check: `pinctrl get 12,19,20,21` (I2S pins should show `PCM_*`).
 - Backup (before moving a Pi): copy `aedmon_config.json`, a consistent copy of `data/aedmon.db` (sqlite backup), `data/snapshots/`, the Wi-Fi `.nmconnection` file.
 - Backup: `./backup.sh` (file in `~/aed-backups`; copy it off the Pi); restore: `./restore.sh <file>.tgz`.
-- New Pi: `./install-pi.sh --background --i2s-mic --daily-backup`, then reboot (I2S), restore, Tailscale, `./secure-access.sh on`.
+- New Pi: `./install-pi.sh --i2s-mic --daily-backup` (in the foreground; if the SSH window drops, run it again, it is safe to repeat), then reboot (I2S), restore, Tailscale, `./secure-access.sh on`.
 - Full command list: `COMMANDS.md`.
 
 ---

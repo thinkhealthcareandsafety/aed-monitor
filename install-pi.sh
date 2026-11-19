@@ -11,8 +11,10 @@
 #   --no-apt              skip installing packages
 #   --i2s-mic             set up the INMP441 I2S microphone (boot config; settings only if you have none yet)
 #   --daily-backup        install a daily backup timer (backup.sh, newest 7 kept in ~/aed-backups)
-#   --background          run the install in the background, log in ~/install.log (survives a dropped SSH window)
 #   --dry-run             only show what would be done
+#
+# It is safe to run again: if your SSH window drops, log in and run it again (add --no-apt once the packages are in).
+# (A background mode was tried and removed: sudo remembers the password per terminal, so a background job cannot use it.)
 #
 # What it does: installs packages, puts our Pi-only system files (folder pi-files/) in place, sets the CPU limit
 # from the number of cores, starts the Wi-Fi watchdog timer, and installs the monitor service and the
@@ -20,7 +22,7 @@
 set -e
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0; BG=0
+DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
@@ -29,7 +31,6 @@ for a in "$@"; do
     --no-apt) APT=0 ;;
     --i2s-mic) I2S=1 ;;
     --daily-backup) DBK=1 ;;
-    --background) BG=1 ;;
     -h|--help) sed -n '2,/^set -e/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "Unknown option: $a (try --help)"; exit 1 ;;
   esac
@@ -42,15 +43,6 @@ if [ "$(id -u)" = 0 ]; then
 fi
 [ -f aedmon.py ] && [ -d pi-files ] || { echo "Run it from inside the aed-monitor folder."; exit 1; }
 
-if [ "$BG" = 1 ] && [ -z "$AED_BG" ]; then      # start again in the background, then leave
-  sudo -v
-  (timeout 7200 sh -c 'while true; do sudo -n true; sleep 50; done' >/dev/null 2>&1 &)
-  ARGS=(); for a in "$@"; do [ "$a" = --background ] || ARGS+=("$a"); done
-  AED_BG=1 nohup "$HERE/$(basename "$0")" "${ARGS[@]}" > "$HOME/install.log" 2>&1 &
-  echo "Installing in the background. Watch it with:  tail -f ~/install.log   (Ctrl+C stops only the watching)"
-  echo "It is finished when the log ends with: Done. What is left for you to do by hand"
-  exit 0
-fi
 
 say "1. Packages"
 if [ "$APT" = 1 ]; then

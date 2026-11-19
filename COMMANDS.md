@@ -297,7 +297,7 @@ Load below 1 is good, above 2 is overloaded on a 1-core Pi Zero W. A Pi Zero 2 W
 | Restore on the new Pi (after `./install-pi.sh`) | `cd ~/aed-monitor && ./restore.sh <file>.tgz` |
 | Restore the Wi-Fi networks too, then reboot | `./restore.sh <file>.tgz --wifi` |
 
-A backup on the same SD card or drive does **not** protect you when that card dies: always copy it to the laptop as well. I2S microphone on a new Pi: `./install-pi.sh --i2s-mic`, then reboot. Install without fear of a dropped window: `./install-pi.sh --background`, then `tail -f ~/install.log`.
+A backup on the same SD card or drive does **not** protect you when that card dies: always copy it to the laptop as well. I2S microphone on a new Pi: `./install-pi.sh --i2s-mic`, then reboot. If your SSH window drops during an install, log in again and run `./install-pi.sh` again (add `--no-apt` once the packages are in): it is safe to repeat.
 
 **Manual way (what we did before the scripts existed):**
 
