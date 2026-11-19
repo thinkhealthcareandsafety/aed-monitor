@@ -9,6 +9,7 @@ and the gap between beeps. Use it to see which sounds are real AED beeps and whi
     python3 beepwatch.py --device mic_plug     choose the sound device (default: audio.device from aedmon_config.json)
     python3 beepwatch.py --file sound.raw      analyse a recording (8 kHz, 16-bit mono .raw or a WAV) instead
     python3 beepwatch.py 0 --quiet &           keep listening in the background (stop: pkill -INT -f beepwatch.py)
+    python3 beepwatch.py --report              summary of the newest run so far, WITHOUT stopping it (or give a _events.csv)
 
 The microphone can be used by one program at a time. Stop the monitor first (sudo systemctl stop aed-monitor)
 or use a shared device (see COMMANDS.md). Needs python3-numpy and alsa-utils.
@@ -396,14 +397,89 @@ class Watcher:
         self.seclog.close()
 
 
+def report(path=None):
+    """Print the summary from the saved events and 10-second files (works while beepwatch is still running)."""
+    import glob
+    data = os.path.join(HERE, "data")
+    if not path or path == "latest":
+        found = sorted(glob.glob(os.path.join(data, "beepwatch_*_events.csv")), key=os.path.getmtime)
+        if not found:
+            sys.exit("No beepwatch_*_events.csv in %s yet." % data)
+        path = found[-1]
+    with open(path, newline="") as f:
+        ev = list(csv.DictReader(f))
+    rows = []
+    try:
+        with open(path.replace("_events.csv", "_10s.csv"), newline="") as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        pass
+    num = lambda r, k: float(r[k]) if r.get(k) not in (None, "") else None
+    beeps = [r for r in ev if r["verdict"] == "BEEP"]
+    bad = [r for r in ev if r["verdict"] != "BEEP"]
+    print("REPORT from %s" % os.path.basename(path))
+    if rows:
+        m = [num(r, "rms_mean") for r in rows]
+        print("Listened about %.1f minutes (%d ten-second lines). Noise (10 s averages): lowest %.0f, median %.0f, highest %.0f" % (
+            len(rows) / 6.0, len(rows), min(m), statistics.median(m), max(m)))
+        print("  quietest-room floor: %.0f to %.0f" % (min(num(r, "floor") for r in rows), max(num(r, "floor") for r in rows)))
+    print("Sound events: %d   beeps: %d   not beeps: %d" % (len(ev), len(beeps), len(bad)))
+    if beeps:
+        rs = sorted(num(r, "rms") for r in beeps)
+        print("Beep-like: length %.2f-%.2f s, pitch start %d-%d Hz, end %d-%d Hz" % (
+            min(num(r, "length_s") for r in beeps), max(num(r, "length_s") for r in beeps),
+            min(num(r, "pitch_start_hz") for r in beeps), max(num(r, "pitch_start_hz") for r in beeps),
+            min(num(r, "pitch_end_hz") for r in beeps), max(num(r, "pitch_end_hz") for r in beeps)))
+        print("  loudness (rms): lowest %.0f, median %.0f, highest %.0f; times the noise %.0f to %.0f" % (
+            rs[0], statistics.median(rs), rs[-1], min(num(r, "times_floor") for r in beeps),
+            max(num(r, "times_floor") for r in beeps)))
+        gaps = [num(r, "gap_s") for r in beeps if num(r, "gap_s") is not None]
+        if gaps:
+            near = [g for g in gaps if 9 <= g <= 11]
+            print("  gaps between beeps: %d, shortest %.1f s, median %.1f s, longest %.1f s; 9-11 s gaps: %d of %d" % (
+                len(gaps), min(gaps), statistics.median(gaps), max(gaps), len(near), len(gaps)))
+            hist = {}
+            for g in gaps:
+                key = "<5 s" if g < 5 else "5-9 s" if g < 9 else "9-11 s" if g <= 11 else "11-60 s" if g <= 60 else ">60 s (new burst)"
+                hist[key] = hist.get(key, 0) + 1
+            print("  gap sizes: " + ", ".join("%s: %d" % kv for kv in hist.items()))
+        okg = lambda g: g is not None and 9 <= g <= 11
+        sure = [r for i, r in enumerate(beeps) if okg(num(r, "gap_s")) or (i + 1 < len(beeps) and okg(num(beeps[i + 1], "gap_s")))]
+        alone = [r for r in beeps if r not in sure]
+        print("Rhythm check: %d beeps have a 9-11 s neighbour (likely real), %d are alone (likely false)" % (len(sure), len(alone)))
+        if sure:
+            print("  likely real: rms %.0f to %.0f" % (min(num(r, "rms") for r in sure), max(num(r, "rms") for r in sure)))
+        if alone:
+            print("  likely false: rms %.0f to %.0f" % (min(num(r, "rms") for r in alone), max(num(r, "rms") for r in alone)))
+        if sure and alone:
+            top, low = max(num(r, "rms") for r in alone), min(num(r, "rms") for r in sure)
+            print(("Idea for audio.min_rms: between %.0f and %.0f (try about %.0f)" % (top, low, (top * low) ** 0.5)) if top < low else
+                  "Likely-false beeps are as loud as real ones (%.0f vs %.0f): loudness alone cannot separate them." % (top, low))
+    if bad:
+        why = {}
+        for r in bad:
+            for w in (r["reasons"].split("; ") if r["reasons"] else ["?"]):
+                why[w] = why.get(w, 0) + 1
+        print("Why sounds were NOT beeps: " + ", ".join("%s %d" % kv for kv in sorted(why.items(), key=lambda kv: -kv[1])))
+        print("  loudest not-a-beep: rms %.0f" % max(num(r, "rms") for r in bad))
+    print("Last 10 events:")
+    for r in ev[-10:]:
+        print("  %s %.2f s %s->%s Hz rms %s => %s %s" % (r["time"], num(r, "length_s"), r["pitch_start_hz"], r["pitch_end_hz"],
+                                                         r["rms"], r["verdict"], r["reasons"]))
+
+
 def main():
     ap = argparse.ArgumentParser(description="Show what the microphone hears, every 10 seconds, with beep verdicts.")
     ap.add_argument("minutes", nargs="?", type=float, default=120, help="how long to listen (0 = until you stop it)")
     ap.add_argument("--device", help="sound device (default: audio.device from aedmon_config.json)")
     ap.add_argument("--file", help="analyse a recording instead of listening")
+    ap.add_argument("--report", nargs="?", const="latest", metavar="EVENTS_CSV",
+                    help="print the summary so far from the saved files (newest run unless a file is given) and exit")
     ap.add_argument("--quiet", action="store_true", help="no screen output (for the background); files are still written")
     ap.add_argument("--keep-days", type=int, default=7, help="delete beepwatch/beepsec files older than this (default 7)")
     args = ap.parse_args()
+    if args.report:
+        return report(args.report)
     cfg = load_audio_cfg()
     if args.device:
         cfg["device"] = args.device

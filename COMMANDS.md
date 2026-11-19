@@ -204,6 +204,7 @@ so keep the microphone a few centimetres from the AED beeper.
 | Listen for N minutes (0 = until you stop it) | `python3 ~/aed-monitor/beepwatch.py 60` |
 | Other sound device | `python3 ~/aed-monitor/beepwatch.py --device plughw:CARD=sndrpigooglevoi,DEV=0` |
 | Analyse a recording (8 kHz, 16-bit mono .raw or WAV) | `python3 ~/aed-monitor/beepwatch.py --file sound.raw` |
+| Summary so far, without stopping the run | `python3 ~/aed-monitor/beepwatch.py --report` |
 | Start the monitor again | `sudo systemctl start aed-monitor` |
 
 Files go to `~/aed-monitor/data/beepwatch_<time>.log` (the screen text), `_events.csv` and `_10s.csv`, and **one line per second** to `~/aed-monitor/data/beepsec/beepsec_<date>.csv` (a new file every day, files older than `--keep-days`, default 7, are deleted by itself; if the microphone drops out it is reopened every 5 seconds and the line says `MIC_LOST`). Background run: `nohup python3 ~/aed-monitor/beepwatch.py 0 --quiet > /dev/null 2>&1 &`, watch it with `tail -f ~/aed-monitor/data/beepsec/beepsec_$(date +%F).csv`, stop it with `pkill -INT -f beepwatch.py` (the summary is written to the `.log`). It runs at low priority so it never slows the monitor. The summary shows the beep length, pitch and loudness, the gaps between beeps (the AED rhythm is about 10 s), and a rhythm check: a beep with a neighbour 9 to 11 s away is likely real, a lone one is likely false.
