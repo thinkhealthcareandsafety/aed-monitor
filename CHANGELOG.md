@@ -2,6 +2,12 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## Unreleased
+- `backup.sh` and `restore.sh`: one file with settings, history database (consistent copy), snapshots, Wi-Fi networks and boot config; restore on a new Pi in one command. Tested end to end.
+- `install-pi.sh`: new options `--i2s-mic` (INMP441 boot config and first settings), `--daily-backup` (nightly timer, newest 7 kept); a `--background` mode was tried and removed because sudo cannot use the password in a background job (re-running the installer is safe instead); sound cards addressed by name in the hints.
+- Beep detector: absolute minimum loudness (`audio.min_rms`) now also applies with numpy, so a very quiet microphone gives no false beeps.
+- Docs: `RESEARCH_REPORT` (md and pdf), `PROJECT_CONTEXT`.
+
 ## 4.4.0 (2026-11-19)
 - Overview: Camera status card (speed against target, last 5 minutes, newest picture age, picture size, dropped frames, camera restarts).
 - Overview: summary strip (status, running time, last flash, last alert, pads and battery days left, Tailscale address, device name).

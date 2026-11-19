@@ -1,0 +1,8 @@
+[Unit]
+Description=AED monitor: daily backup of settings and history
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=@DIR@/backup.sh --no-wifi
+Nice=15

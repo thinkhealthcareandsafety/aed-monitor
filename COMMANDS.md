@@ -286,6 +286,21 @@ Load below 1 is good, above 2 is overloaded on a 1-core Pi Zero W. A Pi Zero 2 W
 
 ## 14. Move to a new Pi: backup and restore (PI)
 
+**Easy way (recommended): `backup.sh` and `restore.sh`.** The backup holds your settings (alert keys, dashboard password, camera box, calibration), the history database, snapshots, saved Wi-Fi networks and the boot config. It has passwords inside: keep it private, never put it in GitHub.
+
+| What | Command |
+|---|---|
+| Make a backup on the Pi (kept in `~/aed-backups`, newest 7) | `cd ~/aed-monitor && ./backup.sh` |
+| Make one every night (once, with the installer) | `./install-pi.sh --daily-backup` |
+| Copy it OFF the Pi, to the laptop (PowerShell) | `scp sumit@<pi-address>:~/aed-backups/<file>.tgz .` |
+| Copy it to a new Pi (PowerShell) | `scp <file>.tgz sumit@<new-pi-address>:~/aed-monitor/` |
+| Restore on the new Pi (after `./install-pi.sh`) | `cd ~/aed-monitor && ./restore.sh <file>.tgz` |
+| Restore the Wi-Fi networks too, then reboot | `./restore.sh <file>.tgz --wifi` |
+
+A backup on the same SD card or drive does **not** protect you when that card dies: always copy it to the laptop as well. I2S microphone on a new Pi: `./install-pi.sh --i2s-mic`, then reboot. If your SSH window drops during an install, log in again and run `./install-pi.sh` again (add `--no-apt` once the packages are in): it is safe to repeat.
+
+**Manual way (what we did before the scripts existed):**
+
 **Backup on the old Pi** (copy only; the file holds keys and Wi-Fi passwords, keep it private):
 
 ```bash
