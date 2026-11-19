@@ -9,6 +9,9 @@
 #   --power-guard         refuse "poweroff" and "halt" (only "reboot" works): for Pis nobody can reach to switch on again
 #   --hardware-watchdog   the Pi's own watchdog chip reboots the Pi if it freezes completely (test on the bench first)
 #   --no-apt              skip installing packages
+#   --i2s-mic             set up the INMP441 I2S microphone (boot config; settings only if you have none yet)
+#   --daily-backup        install a daily backup timer (backup.sh, newest 7 kept in ~/aed-backups)
+#   --background          run the install in the background, log in ~/install.log (survives a dropped SSH window)
 #   --dry-run             only show what would be done
 #
 # What it does: installs packages, puts our Pi-only system files (folder pi-files/) in place, sets the CPU limit
@@ -17,14 +20,17 @@
 set -e
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-DRY=0; POWER=0; HWDOG=0; APT=1
+DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0; BG=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
     --power-guard) POWER=1 ;;
     --hardware-watchdog) HWDOG=1 ;;
     --no-apt) APT=0 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --i2s-mic) I2S=1 ;;
+    --daily-backup) DBK=1 ;;
+    --background) BG=1 ;;
+    -h|--help) sed -n '2,/^set -e/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "Unknown option: $a (try --help)"; exit 1 ;;
   esac
 done
@@ -35,6 +41,16 @@ if [ "$(id -u)" = 0 ]; then
   echo "Run this as your normal user, without sudo in front (it asks for sudo itself)."; exit 1
 fi
 [ -f aedmon.py ] && [ -d pi-files ] || { echo "Run it from inside the aed-monitor folder."; exit 1; }
+
+if [ "$BG" = 1 ] && [ -z "$AED_BG" ]; then      # start again in the background, then leave
+  sudo -v
+  (timeout 7200 sh -c 'while true; do sudo -n true; sleep 50; done' >/dev/null 2>&1 &)
+  ARGS=(); for a in "$@"; do [ "$a" = --background ] || ARGS+=("$a"); done
+  AED_BG=1 nohup "$HERE/$(basename "$0")" "${ARGS[@]}" > "$HOME/install.log" 2>&1 &
+  echo "Installing in the background. Watch it with:  tail -f ~/install.log   (Ctrl+C stops only the watching)"
+  echo "It is finished when the log ends with: Done. What is left for you to do by hand"
+  exit 0
+fi
 
 say "1. Packages"
 if [ "$APT" = 1 ]; then
@@ -86,6 +102,45 @@ if [ "$POWER" = 1 ]; then
   echo "  Real power-off with someone on site: sudo systemctl unmask poweroff.target halt.target && sudo poweroff"
 fi
 
+if [ "$I2S" = 1 ]; then
+  say "3d. I2S microphone (INMP441)"
+  C=/boot/firmware/config.txt; [ -f "$C" ] || C=/boot/config.txt
+  if grep -q '^dtoverlay=googlevoicehat-soundcard' "$C" 2>/dev/null; then
+    echo "  already enabled in $C"
+  elif [ "$DRY" = 1 ]; then
+    echo "  [dry-run] back up $C and append: dtparam=i2s=on, dtoverlay=googlevoicehat-soundcard"
+  else
+    sudo cp "$C" "$C.bak"
+    printf '\n# INMP441 I2S microphone\ndtparam=i2s=on\ndtoverlay=googlevoicehat-soundcard\n' | sudo tee -a "$C" >/dev/null
+    echo "  added to $C (backup: $C.bak). It works after the next reboot."
+  fi
+  if [ ! -f aedmon_config.json ]; then
+    if [ "$DRY" = 1 ]; then echo "  [dry-run] write aedmon_config.json with the microphone settings"
+    else
+      python3 - <<'PY'
+import json, os
+c = {"audio": {"enabled": True, "device": "plughw:CARD=sndrpigooglevoi,DEV=0", "min_rms": 30}}
+fd = os.open("aedmon_config.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f: json.dump(c, f, indent=2)
+PY
+      echo "  wrote aedmon_config.json: sound on, device plughw:CARD=sndrpigooglevoi,DEV=0, min_rms 30 (calibrate later with beepcal.py)"
+    fi
+  else
+    echo "  your aedmon_config.json already exists and was not changed: set audio.device to plughw:CARD=sndrpigooglevoi,DEV=0"
+  fi
+fi
+
+if [ "$DBK" = 1 ]; then
+  say "3e. Daily backup timer"
+  for u in service timer; do
+    if [ "$DRY" = 1 ]; then echo "  [dry-run] install aed-backup.$u"
+    else sed -e "s#@USER@#$(id -un)#" -e "s#@DIR@#$HERE#" "pi-files/etc/systemd/system/aed-backup.$u" | sudo tee "/etc/systemd/system/aed-backup.$u" >/dev/null; fi
+  done
+  run sudo systemctl daemon-reload
+  run sudo systemctl enable --now aed-backup.timer
+  echo "  a backup is made every night at about 03:30 in ~/aed-backups. Copy them to your laptop too (see COMMANDS.md)."
+fi
+
 say "4. Helpers (journal, Wi-Fi watchdog timer)"
 run sudo systemctl daemon-reload
 run sudo systemctl enable --now wifi-watchdog.timer
@@ -101,8 +156,11 @@ cat <<'EOF'
   1. Tailscale (remote access):  curl -fsSL https://tailscale.com/install.sh | sh   then   sudo tailscale up --hostname=<name>
      Give every Pi its own name. Do NOT copy the Tailscale identity from another Pi.
   2. Settings: put your saved aedmon_config.json here (before step 5 next time), or enter them in the dashboard
-     (alert keys, microphone device plughw:1,0, calibrated beep values). They are never stored in GitHub.
-  3. Microphone gain (card number may differ, see: arecord -l):   amixer -c 1 sset 'Mic' 25%   then   sudo alsactl store
+     (alert keys, the sound device, calibrated beep values). They are never stored in GitHub. Address sound cards by NAME, e.g.
+     plughw:CARD=sndrpigooglevoi,DEV=0 (I2S microphone, see --i2s-mic) or plughw:CARD=Device,DEV=0 (USB microphone): numbers change.
+  3. USB microphone only: set its gain (card name from: arecord -l):   amixer -c Device sset 'Mic' 25%   then   sudo alsactl store
   4. Wi-Fi: add the site's network if needed:   sudo nmcli dev wifi connect "NAME" password "PASSWORD"
   5. Check:   systemctl is-active aed-monitor ; uptime ; python3 aedmon.py --dashboard   (see COMMANDS.md)
+  6. Backup:  ./backup.sh makes a file with your settings, history and Wi-Fi; copy it OFF this Pi. ./restore.sh puts it back.
+     (--daily-backup makes one every night; --i2s-mic prepares the INMP441 microphone, then reboot.)
 EOF

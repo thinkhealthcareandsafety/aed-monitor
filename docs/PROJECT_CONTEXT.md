@@ -38,6 +38,7 @@ GitHub: `thinkhealthcareandsafety/aed-monitor` (private), branch `main`. Work is
 | `beepreport.py` | Reads the beep log, groups beeps into bursts, estimates missed beeps. |
 | `camtest.py` | Standalone live camera test with a control panel (MJPEG over HTTP). |
 | `install-pi.sh` | One-time Pi setup: packages, systemd drop-ins from `pi-files/`, CPU limit by core count, Wi-Fi watchdog, monitor service, setup mode. Options `--power-guard`, `--hardware-watchdog`, `--no-apt`, `--dry-run`. |
+| `backup.sh`, `restore.sh` | Backup of everything not in GitHub (settings, database, snapshots, Wi-Fi, boot config) and restore on a new Pi. `install-pi.sh --daily-backup` adds a nightly timer. |
 | `secure-access.sh` | `on` / `off` / `status`: serve the dashboard only through Tailscale HTTPS (sets `web.host` to `127.0.0.1`). |
 | `pi-files/` | Pi-only system files (service drop-ins `priority.conf`, `network-first.conf`, journald, Wi-Fi watchdog service and timer, hardware watchdog config). |
 | `aedmon_config.example.json` | Setting names without secrets. |
@@ -155,6 +156,8 @@ Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.de
   `sudo systemctl stop aed-monitor; arecord -D hw:CARD=sndrpigooglevoi,DEV=0 -f S32_LE -r 48000 -c 2 -d 3 /tmp/t.wav`, check the peak of the left channel (millions or more = working), then `sudo systemctl start aed-monitor`.
 - Pin check: `pinctrl get 12,19,20,21` (I2S pins should show `PCM_*`).
 - Backup (before moving a Pi): copy `aedmon_config.json`, a consistent copy of `data/aedmon.db` (sqlite backup), `data/snapshots/`, the Wi-Fi `.nmconnection` file.
+- Backup: `./backup.sh` (file in `~/aed-backups`; copy it off the Pi); restore: `./restore.sh <file>.tgz`.
+- New Pi: `./install-pi.sh --background --i2s-mic --daily-backup`, then reboot (I2S), restore, Tailscale, `./secure-access.sh on`.
 - Full command list: `COMMANDS.md`.
 
 ---
@@ -168,7 +171,8 @@ Broken or unfinished:
 2. **Beep detector not calibrated for the INMP441.** With the quiet microphone, false beeps of loudness 4 to 16 were logged. `audio.min_rms` was set to 30 as a stopgap; commit `ce3e186` added the absolute minimum to the numpy path. Next step: run `beepcal.py --device plughw:CARD=sndrpigooglevoi,DEV=0` for about 40 minutes next to the AED while it chirps, then `--write`.
 3. **Button**: wired, `pinctrl` test not yet reported, no software.
 4. **Door sensor, speaker and amplifier, call feature (baresip), false-alarm button, maintenance log**: not built.
-5. A notice may repeat in the log every 2 s (the `mic` notice flapped between set and cleared). Worth fixing.
+5. **Storage failure on 2026-11-19:** the SD card of the 3B+ died (no boot on a 3B+ or a Zero W; only its boot partition could be read). The Pi was rebuilt on a USB pen drive (Pi 3B+ can boot from USB; Raspberry Pi OS Lite 32-bit, Debian 13). The settings and history were not backed up off the Pi, which is why `backup.sh` and `restore.sh` now exist. For the cabinet use a high-endurance SD card or a USB SSD, and keep backups on the laptop.
+6. A notice may repeat in the log every 2 s (the `mic` notice flapped between set and cleared). Worth fixing.
 6. `loud_x` and `min_rms` logic for different microphones needs a per-microphone calibration step documented.
 
 ---

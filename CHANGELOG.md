@@ -2,6 +2,12 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## Unreleased
+- `backup.sh` and `restore.sh`: one file with settings, history database (consistent copy), snapshots, Wi-Fi networks and boot config; restore on a new Pi in one command. Tested end to end.
+- `install-pi.sh`: new options `--i2s-mic` (INMP441 boot config and first settings), `--daily-backup` (nightly timer, newest 7 kept), `--background` (survives a dropped SSH window, log in `~/install.log`); sound cards addressed by name in the hints.
+- Beep detector: absolute minimum loudness (`audio.min_rms`) now also applies with numpy, so a very quiet microphone gives no false beeps.
+- Docs: `RESEARCH_REPORT` (md and pdf), `PROJECT_CONTEXT`.
+
 ## 4.3.0 (2026-11-16)
 - Dashboard rebuilt as modules: `dashboard.html` (markup), `ui/app.css`, `ui/js/*.js`; strict content security policy.
 - Accessibility: WCAG 2.x AA checked with axe (0 violations on all pages, light and dark, desktop and phone); labels, landmarks, skip link, screen-reader announcements, keyboard focus, 44 px touch targets, reduced motion.
