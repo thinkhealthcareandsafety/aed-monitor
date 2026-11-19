@@ -2,6 +2,11 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## 4.4.0 (2026-11-19)
+- Overview: Camera status card (speed against target, last 5 minutes, newest picture age, picture size, dropped frames, camera restarts).
+- Overview: summary strip (status, running time, last flash, last alert, pads and battery days left, Tailscale address, device name).
+- Report: `/api/report?days=N` (printable page, Save as PDF from the browser) and `/api/report.csv?days=N`; buttons on the Trends page.
+
 ## 4.3.0 (2026-11-16)
 - Dashboard rebuilt as modules: `dashboard.html` (markup), `ui/app.css`, `ui/js/*.js`; strict content security policy.
 - Accessibility: WCAG 2.x AA checked with axe (0 violations on all pages, light and dark, desktop and phone); labels, landmarks, skip link, screen-reader announcements, keyboard focus, 44 px touch targets, reduced motion.

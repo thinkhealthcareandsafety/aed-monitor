@@ -47,7 +47,7 @@ function render(){
  $('t-zoom').textContent=S.zoomed?'Zoom out':'Zoom in';$('b-find').disabled=!!S.finding||!!edit;
  $('vmsg').style.display=live&&noPic?'flex':'none';
  if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
- renderChecks();renderSetup();renderCab();devSummary();
+ renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();
  if(tab==='overview'){drawOverlay();drawStrip()}}
 $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
  if(e.target.id==='n-rs')restartMonitor()};
@@ -82,3 +82,25 @@ function devSummary(){if(!S)return;const sy=S.sys||{},ks=[...document.querySelec
  const st=$('dh-state');st.className='pill';st.style.cssText='';st.innerHTML='<i style="background:var(--'+(w==='critical'?'critical':w==='warning'?'warning':'ok')+')"></i>'+(w==='critical'?'Problem':w==='warning'?'Needs a look':'All systems healthy');
  $('dh-fps').textContent=(S.fps||0)+' fps';$('dh-cpu').textContent='CPU '+(sy.cpu==null?'-':sy.cpu+' %');$('dh-temp').textContent=sy.temp==null?'Temp -':sy.temp+' °C';$('dh-net').textContent=sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm':'Wired / no Wi-Fi'}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-set]');if(g){secId=g.dataset.set;showTab('settings')}});
+
+/* ---------- summary strip and camera status card ---------- */
+const CAMK=[['cs','video','Speed'],['cm','activity','Last 5 min'],['ca','clock','Newest picture'],['cr','crop','Picture size'],['cd','alert','Frames dropped'],['cx','refresh','Camera restarts']];
+$('camkpis').innerHTML=CAMK.map(k=>'<div class="kpi" id="k-'+k[0]+'"><div class="kt">'+ico(k[1],15)+k[2]+'<span class="klv sr"></span></div><div class="kv">-</div><div class="ks"></div><canvas></canvas></div>').join('');
+function renderCam(){const c=S&&S.camera;if(!c)return;const sd=S.system||{};
+ const noPic=S.frame_age==null||S.frame_age>15,slow=c.fps<c.target_fps*0.8,lvl=noPic?'critical':slow?'warning':'ok';
+ $('cam-state').innerHTML='<i style="background:var(--'+(lvl==='ok'?'ok':lvl)+')"></i>'+(noPic?'No picture':slow?'Running slow':'Running well');
+ setKpi('cs',noPic?'No picture':c.fps+' fps','asked for '+c.target_fps+' fps',lvl,'fps');
+ setKpi('cm',c.fps_avg==null?'-':c.fps_avg+' fps',c.fps_min==null?'':'lowest '+c.fps_min+' fps',c.fps_min!=null&&c.fps_min<c.target_fps*0.6?'warning':'');
+ setKpi('ca',S.frame_age==null?'-':S.frame_age+' s','since the picture last changed',noPic?'critical':S.frame_age>5?'warning':'ok');
+ setKpi('cr',c.width&&c.height?c.width+' x '+c.height:'-',c.format+(S.zoomed?' · zoomed in':'')+(c.flip?' · flipped':'')+(c.shutter?' · shutter '+c.shutter:''));
+ setKpi('cd',String(c.dropped),'since start · '+(sd.dropped||0)+' in the last minute',sd.dropped>c.target_fps*6?'warning':'');
+ setKpi('cx',String(Math.max(c.starts-1,0)),c.started?'last start '+dur(S.now-c.started)+' ago':'',c.starts-1>=3?'warning':'')}
+function renderSummary(){if(!S)return;const ex=S.expiry||{},ar=S.alerts.results[0],n=S.net||{},ts=n.tailscale;
+ const chip=(l,v,lvl)=>'<div class="sumchip '+(lvl||'')+'"><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>';
+ const exp=(l,x)=>chip(l,!x||x.days==null?'not set':daysTxt(x.days),!x||x.level==='none'?'':x.level);
+ $('sumbar').innerHTML=chip('Status',S.title,S.level)+chip('Running for',dur(S.uptime))+
+  chip('Last flash',S.last_flash?dur(S.last_flash.ago)+' ago':'none yet',S.last_flash?'ok':'warning')+
+  chip('Last alert',ar?(ar.ok?'':'FAILED ')+ar.channel+' '+new Date(ar.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'none sent',ar&&!ar.ok?'critical':'')+
+  exp('Pads',ex.pads)+exp('Battery',ex.battery)+
+  chip('Remote access',ts?(ts.online?'Tailscale '+ts.ip:'Tailscale offline'):'Tailscale not set',ts?(ts.online?'ok':'warning'):'warning')+
+  (n.host?chip('Device',n.host):'')}

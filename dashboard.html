@@ -34,9 +34,11 @@
   <div class="pending" id="pending"></div>
  </div>
  <div class="notices" id="notices"></div>
+ <div class="sumbar" id="sumbar" role="group" aria-label="Summary"></div>
  <div class="checks4" id="checks"></div>
  <div class="card hidden" id="setup"></div>
  <details class="card dh" id="devhealth"><summary><i class="ic" data-ic="server"></i>Device health <span class="pill" id="dh-state"></span><span class="grow"></span><span class="pill" id="dh-fps"></span><span class="pill" id="dh-cpu"></span><span class="pill" id="dh-temp"></span><span class="pill" id="dh-net"></span></summary><div class="kpis" id="kpis"></div></details>
+ <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
  <div class="card"><h2>Tools</h2><div class="abtns">
   <button class="abtn" id="b-find"><i class="ic" data-ic="target"></i><b>Auto-find light</b><small>Locate the status light by itself</small></button>
   <button class="abtn" id="b-edit"><i class="ic" data-ic="crop"></i><b>Adjust box</b><small>Draw the watched area by hand</small></button>
@@ -77,6 +79,8 @@
 <section id="t-trends" class="page hidden">
  <div class="pagehead"><h1>Trends</h1><div class="sp"></div>
   <div class="seg" id="range"><button data-h="6">6 h</button><button data-h="24" class="on">24 h</button><button data-h="168">7 days</button><button data-h="720">30 days</button></div>
+  <a class="btn" id="b-rep" href="/api/report?days=1" target="_blank" rel="noopener"><i class="ic" data-ic="download"></i>Report (print / PDF)</a>
+  <a class="btn" id="b-repcsv" href="/api/report.csv?days=1" download>Report CSV</a>
   <button class="btn" id="b-trefresh"><i class="ic" data-ic="refresh"></i>Refresh</button></div>
  <div class="kpis" id="tsum"></div>
  <div class="card"><h2>AED status over time</h2><div class="cw"><canvas class="chart h50" id="c-status"></canvas></div>

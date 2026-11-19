@@ -3,7 +3,8 @@
 /* ---------- trends ---------- */
 let TH=24,TD=null;
 $('range').onclick=e=>{const b=e.target.closest('button');if(!b)return;TH=+b.dataset.h;qa('#range button').forEach(x=>x.classList.toggle('on',x===b));loadTrends()};$('b-trefresh').onclick=()=>loadTrends();
-async function loadTrends(){if(tab!=='trends')return;pageLoading('trends');try{TD=await api('/api/trends?hours='+TH);pageOK('trends');drawTrends()}catch(e){pageFail('trends','Could not load the trends.',loadTrends)}clearTimeout(loadTrends.h);loadTrends.h=setTimeout(loadTrends,60000)}
+function repLinks(){const d=Math.max(1,Math.ceil(TH/24));$('b-rep').href='/api/report?days='+d;$('b-repcsv').href='/api/report.csv?days='+d}
+async function loadTrends(){if(tab!=='trends')return;repLinks();pageLoading('trends');try{TD=await api('/api/trends?hours='+TH);pageOK('trends');drawTrends()}catch(e){pageFail('trends','Could not load the trends.',loadTrends)}clearTimeout(loadTrends.h);loadTrends.h=setTimeout(loadTrends,60000)}
 function drawTrends(){if(!TD||tab!=='trends')return;const T=TD,t0=T.since,t1=T.now,b=T.bucket,s=T.summary;
  const tile=(l,v,sub,lvl,ic)=>'<div class="kpi '+(lvl||'')+'"><div class="kt">'+ico(ic,15)+l+'</div><div class="kv">'+v+'</div><div class="ks">'+(sub||'')+'</div></div>';
  $('tsum').innerHTML=tile('Ready share',s.ready_pct==null?'-':s.ready_pct+' %','of the time in this period',s.ready_pct==null?'':s.ready_pct>=98?'ok':s.ready_pct>=90?'warning':'critical','check')+
