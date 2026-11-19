@@ -3,6 +3,7 @@
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
 ## Unreleased
+- `beepwatch.py`: live microphone watch (a line every 10 s, every sound event with a BEEP / not-a-beep verdict and the reason, gaps between beeps, rhythm check and a summary on Ctrl+C); measuring only, changes no setting.
 - `backup.sh` and `restore.sh`: one file with settings, history database (consistent copy), snapshots, Wi-Fi networks and boot config; restore on a new Pi in one command. Tested end to end.
 - `install-pi.sh`: new options `--i2s-mic` (INMP441 boot config and first settings), `--daily-backup` (nightly timer, newest 7 kept); a `--background` mode was tried and removed because sudo cannot use the password in a background job (re-running the installer is safe instead); sound cards addressed by name in the hints.
 - Beep detector: absolute minimum loudness (`audio.min_rms`) now also applies with numpy, so a very quiet microphone gives no false beeps.

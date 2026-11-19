@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""
+beepwatch: listen to the microphone for hours and show, every 10 seconds, what the microphone heard
+(noise level, loudest peak, loudest pitch), plus every sound event with a verdict (BEEP or why not)
+and the gap between beeps. Use it to see which sounds are real AED beeps and which are false.
+
+    python3 beepwatch.py                       listen for 2 hours (Ctrl+C stops at any time and prints the summary)
+    python3 beepwatch.py 60                    listen for 60 minutes (0 = until you stop it)
+    python3 beepwatch.py --device mic_plug     choose the sound device (default: audio.device from aedmon_config.json)
+    python3 beepwatch.py --file sound.raw      analyse a recording (8 kHz, 16-bit mono .raw or a WAV) instead
+
+The microphone can be used by one program at a time. Stop the monitor first (sudo systemctl stop aed-monitor)
+or use a shared device (see COMMANDS.md). Needs python3-numpy and alsa-utils.
+
+Output files (folder data/): beepwatch_<time>.log (this screen), _events.csv (every sound event), _10s.csv (every
+10-second row). The detector here follows the same ideas as aedmon.py (narrow pitch peak above the noise, louder
+than the noise floor, pitch rises, short) but it is a measuring tool: it never changes any setting.
+"""
+import argparse
+import csv
+import json
+import os
+import signal
+import statistics
+import subprocess
+import sys
+import time
+import wave
+
+try:
+    import numpy as np
+except ImportError:
+    sys.exit("numpy is needed: sudo apt install -y python3-numpy")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(HERE, "aedmon_config.json")
+RATE, N, HOP = 8000, 400, 200            # 50 ms windows, a new one every 25 ms (as in aedmon.py)
+WIN_S, HOP_S = N / RATE, HOP / RATE
+ROW_S = 10                               # one summary line per 10 seconds
+QUIET_END = 0.2                          # 0.2 s without sound ends an event
+WARMUP = 1.5                             # seconds spent learning the noise before judging anything
+DEFAULTS = {"device": "plughw:CARD=sndrpigooglevoi,DEV=0", "freq_min": 1800, "freq_max": 3150, "snr": 6,
+            "sweep": 300, "loud_x": 1.5, "max_len": 0.4, "min_rms": 0}
+STOP = False
+
+
+def load_audio_cfg():
+    cfg = dict(DEFAULTS)
+    try:
+        with open(CONFIG) as f:
+            cfg.update({k: v for k, v in json.load(f).get("audio", {}).items() if k in DEFAULTS})
+    except (OSError, ValueError):
+        pass
+    return cfg
+
+
+def on_signal(*_):
+    global STOP
+    STOP = True
+
+
+def chunks_from_file(path):
+    """Yield HOP-sample pieces from a 16-bit mono .raw or WAV file (8 kHz)."""
+    if path.lower().endswith(".wav"):
+        w = wave.open(path, "rb")
+        if w.getsampwidth() != 2 or w.getframerate() != RATE:
+            sys.exit("WAV must be 16-bit at 8000 Hz (mono preferred).")
+        data = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+        if w.getnchannels() > 1:
+            data = data[::w.getnchannels()]
+    else:
+        data = np.fromfile(path, dtype="<i2")
+    for i in range(0, len(data) - HOP + 1, HOP):
+        yield data[i:i + HOP]
+
+
+def chunks_from_mic(device):
+    cmd = ["arecord", "-q", "-D", device, "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        while not STOP:
+            raw = proc.stdout.read(HOP * 2)
+            if len(raw) < HOP * 2:
+                if STOP:                      # Ctrl+C also stops arecord: not an error
+                    return
+                err = proc.stderr.read(2000).decode(errors="replace").strip()
+                sys.exit("The microphone stopped: %s\n(Is the monitor still using it? "
+                         "sudo systemctl stop aed-monitor)" % (err or "no sound"))
+            yield np.frombuffer(raw, dtype="<i2")
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+class Watcher:
+    def __init__(self, cfg, live, out_base, minutes):
+        self.cfg, self.live, self.minutes = cfg, live, minutes
+        self.t_start = time.time()
+        self.log = open(out_base + ".log", "w", buffering=1)
+        self.ev_csv = open(out_base + "_events.csv", "w", newline="", buffering=1)
+        self.row_csv = open(out_base + "_10s.csv", "w", newline="", buffering=1)
+        self.evw, self.roww = csv.writer(self.ev_csv), csv.writer(self.row_csv)
+        self.evw.writerow(["time", "length_s", "pitch_start_hz", "pitch_end_hz", "rise_hz", "rms", "peak",
+                           "tone_ratio", "times_floor", "verdict", "reasons", "gap_s"])
+        self.roww.writerow(["time", "rms_mean", "rms_p95", "rms_max", "peak", "floor", "top_hz",
+                            "events", "beeps", "last_gap_s"])
+        self.hann = np.hanning(N)
+        lo, hi = sorted((cfg["freq_min"], cfg["freq_max"]))
+        self.k0, self.k1 = int(lo * N / RATE), int(hi * N / RATE) + 1
+        self.lo, self.hi = lo, hi
+        self.prev, self.bg, self.floor = None, None, None
+        self.t = 0.0                      # audio time of the end of the current window
+        self.cur, self.off = None, 0
+        self.row_end = ROW_S
+        self.row = {"rms": [], "peak": 0, "top": (0.0, 0), "events": 0, "beeps": 0}
+        self.rows = []                    # (rms_mean) per row, for the summary
+        self.beeps, self.rejected = [], []    # event dicts
+        self.last_beep_t0 = None
+
+    # ---- output helpers ----
+    def say(self, text=""):
+        print(text, flush=True)
+        self.log.write(text + "\n")
+
+    def label(self, sec):
+        if self.live:
+            return time.strftime("%H:%M:%S", time.localtime(self.t_start + sec))
+        return "%02d:%02d" % (sec // 60, sec % 60)
+
+    # ---- per window ----
+    def feed(self, fresh):
+        if self.prev is None:
+            self.prev = fresh
+            return
+        raw = np.concatenate((self.prev, fresh))
+        self.prev = fresh
+        self.t += HOP_S
+        x = raw.astype(np.float64)
+        x -= x.mean()
+        rms = float(np.sqrt(x @ x / N))
+        peak = int(np.abs(raw).max())
+        sp = np.abs(np.fft.rfft(x * self.hann)) ** 2
+        band = sp[self.k0:self.k1]
+        if self.bg is None:
+            self.bg, self.floor = band.copy() + 1e-9, max(rms, 1.0)
+        k = int(np.argmax(band))
+        a0, a1 = max(k - 2, 0), k + 3
+        ratio = float(band[a0:a1].sum() / (self.bg[a0:a1].sum() + 1e-9))
+        hz = (self.k0 + k) * RATE / N
+        warm = self.t < WARMUP
+        # loose candidate on purpose: we want to SEE the doubtful sounds too, then judge them at the end
+        cand = (not warm) and ratio >= 2.0 and rms >= 2.0 * self.floor and rms >= 3
+        if not cand:
+            self.floor = 0.9975 * self.floor + 0.0025 * max(rms, 1.0)
+            self.bg = 0.985 * self.bg + 0.015 * band
+        self.row["rms"].append(rms)
+        self.row["peak"] = max(self.row["peak"], peak)
+        if rms >= self.row["top"][1]:
+            self.row["top"] = (hz, rms)
+        if cand:
+            self.off = 0
+            if self.cur is None:
+                self.cur = {"t0": self.t - WIN_S, "floor": self.floor, "hz": [], "rms": 0.0, "peak": 0, "ratio": 0.0}
+            c = self.cur
+            c["t1"] = self.t
+            c["hz"].append(hz)
+            c["rms"], c["peak"] = max(c["rms"], rms), max(c["peak"], peak)
+            c["ratio"] = max(c["ratio"], ratio)
+        elif self.cur is not None:
+            self.off += 1
+            if self.off * HOP_S >= QUIET_END:
+                self.finish_event()
+        if self.t >= self.row_end:
+            self.flush_row()
+
+    def finish_event(self):
+        c, self.cur, self.off = self.cur, None, 0
+        length = c["t1"] - c["t0"]
+        hz = c["hz"]
+        f0 = statistics.median(hz[:2])
+        f1 = statistics.median(hz[-2:])
+        loud_hz = statistics.median(hz)
+        cfg, why = self.cfg, []
+        if length < 0.06:
+            why.append("too short")
+        if length > cfg["max_len"]:
+            why.append("too long")
+        if not (self.lo <= loud_hz <= self.hi):
+            why.append("pitch outside band")
+        if cfg["sweep"] > 0 and (f1 - f0) < cfg["sweep"]:
+            why.append("pitch does not rise")
+        if c["ratio"] < 0.7 * cfg["snr"]:
+            why.append("tone too weak")
+        times = c["rms"] / max(c["floor"], 1.0)
+        if times < cfg["loud_x"]:
+            why.append("not louder than the noise")
+        if c["rms"] < cfg["min_rms"]:
+            why.append("below min_rms")
+        verdict = "BEEP" if not why else "no"
+        gap = None
+        ev = {"t0": c["t0"], "len": length, "f0": f0, "f1": f1, "rms": c["rms"], "peak": c["peak"],
+              "ratio": c["ratio"], "times": times, "verdict": verdict, "why": why}
+        if verdict == "BEEP":
+            if self.last_beep_t0 is not None:
+                gap = c["t0"] - self.last_beep_t0
+            self.last_beep_t0 = c["t0"]
+            ev["gap"] = gap
+            self.beeps.append(ev)
+            self.row["beeps"] += 1
+        else:
+            ev["gap"] = None
+            self.rejected.append(ev)
+        self.row["events"] += 1
+        self.say("  EVENT %s  %.2f s  %4d -> %4d Hz  rms %5.0f (x%.0f noise)  peak %5d  tone %5.1f  => %s%s%s" % (
+            self.label(c["t0"]), length, f0, f1, c["rms"], times, c["peak"], c["ratio"],
+            "BEEP" if verdict == "BEEP" else "not a beep",
+            "" if not why else " (" + ", ".join(why) + ")",
+            "" if gap is None else "  gap %.1f s" % gap))
+        self.evw.writerow([self.label(c["t0"]), round(length, 3), round(f0), round(f1), round(f1 - f0),
+                           round(c["rms"]), c["peak"], round(c["ratio"], 1), round(times, 1), verdict,
+                           "; ".join(why), "" if gap is None else round(gap, 1)])
+
+    def flush_row(self):
+        r = self.row
+        arr = np.array(r["rms"]) if r["rms"] else np.zeros(1)
+        last_gap = (self.t - self.last_beep_t0) if self.last_beep_t0 is not None else None
+        self.say("%s  rms mean %5.0f  p95 %5.0f  max %5.0f | peak %5d | floor %5.0f | loudest %4d Hz | events %d | beeps %d | since last beep %s" % (
+            self.label(self.row_end - ROW_S), arr.mean(), np.percentile(arr, 95), arr.max(), r["peak"],
+            self.floor, r["top"][0], r["events"], r["beeps"],
+            "-" if last_gap is None else "%.0f s" % last_gap))
+        self.roww.writerow([self.label(self.row_end - ROW_S), round(arr.mean()), round(np.percentile(arr, 95)),
+                            round(arr.max()), r["peak"], round(self.floor), round(r["top"][0]), r["events"],
+                            r["beeps"], "" if last_gap is None else round(last_gap)])
+        self.rows.append((float(arr.mean()), float(arr.max())))
+        self.row = {"rms": [], "peak": 0, "top": (0.0, 0), "events": 0, "beeps": 0}
+        self.row_end += ROW_S
+
+    # ---- summary ----
+    def summary(self):
+        if self.cur is not None:
+            self.finish_event()
+        self.say()
+        self.say("=" * 78)
+        self.say("SUMMARY: listened %.1f minutes" % (self.t / 60))
+        self.say("Noise (10-second averages): lowest %.0f, median %.0f, highest %.0f" % (
+            min((r[0] for r in self.rows), default=0), statistics.median([r[0] for r in self.rows] or [0]),
+            max((r[0] for r in self.rows), default=0)))
+        b, bad = self.beeps, self.rejected
+        self.say("Sound events: %d   beeps: %d   not beeps: %d" % (len(b) + len(bad), len(b), len(bad)))
+        if b:
+            gaps = [e["gap"] for e in b if e["gap"] is not None]
+            self.say("Real-looking beeps: length %.2f-%.2f s, pitch start %d-%d Hz, end %d-%d Hz" % (
+                min(e["len"] for e in b), max(e["len"] for e in b), min(e["f0"] for e in b), max(e["f0"] for e in b),
+                min(e["f1"] for e in b), max(e["f1"] for e in b)))
+            rs = sorted(e["rms"] for e in b)
+            self.say("  loudness (rms): lowest %.0f, median %.0f, highest %.0f   times the noise: %.0f to %.0f" % (
+                rs[0], statistics.median(rs), rs[-1], min(e["times"] for e in b), max(e["times"] for e in b)))
+            if gaps:
+                near = [g for g in gaps if 9.0 <= g <= 11.0]
+                self.say("  gaps between beeps: %d gaps, shortest %.1f s, median %.1f s, longest %.1f s" % (
+                    len(gaps), min(gaps), statistics.median(gaps), max(gaps)))
+                self.say("  gaps of 9 to 11 s (the AED rhythm): %d of %d" % (len(near), len(gaps)))
+                bursts = 1 + sum(1 for g in gaps if g > 60)
+                self.say("  bursts (a quiet gap longer than 60 s starts a new burst): %d" % bursts)
+            # a real AED beep has a neighbour about 10 s before or after it; a beep-like sound with no such
+            # neighbour is probably a false beep
+            ok = lambda g: g is not None and 9.0 <= g <= 11.0
+            sure = [e for i, e in enumerate(b) if ok(e["gap"]) or (i + 1 < len(b) and ok(b[i + 1]["gap"]))]
+            alone = [e for e in b if e not in sure]
+            self.say("Rhythm check: %d beeps have a neighbour 9-11 s away (likely real), %d are alone (likely false)" % (
+                len(sure), len(alone)))
+            if sure:
+                self.say("  likely real: rms %.0f to %.0f" % (min(e["rms"] for e in sure), max(e["rms"] for e in sure)))
+            if alone:
+                self.say("  likely false: rms %.0f to %.0f" % (min(e["rms"] for e in alone), max(e["rms"] for e in alone)))
+            if sure and alone:
+                top_alone, low_sure = max(e["rms"] for e in alone), min(e["rms"] for e in sure)
+                if top_alone < low_sure:
+                    self.say("Idea for audio.min_rms: between %.0f and %.0f (try about %.0f)" % (
+                        top_alone, low_sure, (top_alone * low_sure) ** 0.5))
+                else:
+                    self.say("Likely-false beeps are as loud as real ones (%.0f vs %.0f): loudness alone cannot "
+                             "separate them." % (top_alone, low_sure))
+        if bad:
+            reasons = {}
+            for e in bad:
+                for w in (e["why"] or ["?"]):
+                    reasons[w] = reasons.get(w, 0) + 1
+            self.say("Why sounds were NOT beeps: " + ", ".join("%s %d" % kv for kv in sorted(
+                reasons.items(), key=lambda kv: -kv[1])))
+            self.say("  loudest not-a-beep: rms %.0f" % max(e["rms"] for e in bad))
+        self.say("Files: " + self.log.name.rsplit(".", 1)[0] + "*")
+        self.say("=" * 78)
+        for f in (self.log, self.ev_csv, self.row_csv):
+            f.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Show what the microphone hears, every 10 seconds, with beep verdicts.")
+    ap.add_argument("minutes", nargs="?", type=float, default=120, help="how long to listen (0 = until you stop it)")
+    ap.add_argument("--device", help="sound device (default: audio.device from aedmon_config.json)")
+    ap.add_argument("--file", help="analyse a recording instead of listening")
+    args = ap.parse_args()
+    cfg = load_audio_cfg()
+    if args.device:
+        cfg["device"] = args.device
+    signal.signal(signal.SIGINT, on_signal)
+    signal.signal(signal.SIGTERM, on_signal)
+    os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
+    base = os.path.join(HERE, "data", "beepwatch_" + time.strftime("%Y%m%d-%H%M%S"))
+    w = Watcher(cfg, live=not args.file, out_base=base, minutes=args.minutes)
+    w.say("beepwatch: %s | band %d-%d Hz | rise >= %d Hz | length <= %.2f s | tone >= %.1f | louder than noise x%.1f | min_rms %s" % (
+        args.file or cfg["device"], w.lo, w.hi, cfg["sweep"], cfg["max_len"], 0.7 * cfg["snr"], cfg["loud_x"], cfg["min_rms"]))
+    w.say("Each line = 10 seconds. rms = loudness, peak = loudest single sample, floor = learned noise level.")
+    w.say("Stop any time with Ctrl+C: the summary is printed then.")
+    w.say()
+    source = chunks_from_file(args.file) if args.file else chunks_from_mic(cfg["device"])
+    limit = args.minutes * 60 if args.minutes else None
+    try:
+        for piece in source:
+            w.feed(piece)
+            if STOP or (limit and w.t >= limit):
+                break
+    finally:
+        w.summary()
+
+
+if __name__ == "__main__":
+    main()

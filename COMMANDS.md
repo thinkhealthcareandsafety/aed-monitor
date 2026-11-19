@@ -193,6 +193,21 @@ Our AED chirp (measured with beepcal.py): about 0.1 to 0.15 s, rising 2120 to 27
 Quiet room should read rms under 300; ours reads in the thousands (electrical noise of the adapter),
 so keep the microphone a few centimetres from the AED beeper.
 
+## 10d2. Live beep watch (PI)
+
+`beepwatch.py` listens for hours and prints one line every 10 seconds (noise level, loudest peak, loudest pitch), every sound event with a verdict (BEEP, or why it is not one), the gap between beeps, and a summary when you stop (Ctrl+C at any time). It changes no setting. Use it next to the AED to see which sounds are real beeps and which are false.
+
+| What | Command |
+|---|---|
+| Free the microphone | `sudo systemctl stop aed-monitor` |
+| Listen for 2 hours (Ctrl+C stops earlier) | `python3 ~/aed-monitor/beepwatch.py` |
+| Listen for N minutes (0 = until you stop it) | `python3 ~/aed-monitor/beepwatch.py 60` |
+| Other sound device | `python3 ~/aed-monitor/beepwatch.py --device plughw:CARD=sndrpigooglevoi,DEV=0` |
+| Analyse a recording (8 kHz, 16-bit mono .raw or WAV) | `python3 ~/aed-monitor/beepwatch.py --file sound.raw` |
+| Start the monitor again | `sudo systemctl start aed-monitor` |
+
+Files go to `~/aed-monitor/data/beepwatch_<time>.log` (the screen text), `_events.csv` and `_10s.csv`. The summary shows the beep length, pitch and loudness, the gaps between beeps (the AED rhythm is about 10 s), and a rhythm check: a beep with a neighbour 9 to 11 s away is likely real, a lone one is likely false.
+
 ## 10e. Beep calibration (PI)
 
 Measures the real AED beep (pitch, length, loudness, rhythm) and proposes the detector settings. One line at a time:
