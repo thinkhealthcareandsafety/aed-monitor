@@ -1,6 +1,6 @@
 # AED Monitor: full project context (for another AI, Cursor, or a new developer)
 
-Read this file first. It explains what the product is, how it works end to end, what exists in the code, what the hardware is, what works today, what is broken or unfinished, and how the owner likes to work. Last updated 2026-11-20 (software version 4.4.0). Keep it updated in the same commit as any change that makes it wrong.
+Read this file first. It explains what the product is, how it works end to end, what exists in the code, what the hardware is, what works today, what is broken or unfinished, and how the owner likes to work. Last updated 2026-11-20 (software version 4.6.0). Keep it updated in the same commit as any change that makes it wrong.
 
 Never put passwords, tokens, API keys, phone numbers, tailnet names or IP addresses into this repository. `aedmon_config.json` and `data/` are git-ignored on purpose.
 
@@ -35,6 +35,7 @@ GitHub: `thinkhealthcareandsafety/aed-monitor` (private), branch `main`. Work is
 | `ui/app.css`, `ui/js/*.js` | Dashboard styles and modules (core, overview, charts, camera, trends, system, events, snapshots, settings, boot). Classic scripts sharing one global scope, `"use strict"` in each. Served by the `/ui/` route (only `.css` and `.js`, path whitelist). |
 | `aed_setup.py` | Wi-Fi setup mode (hotspot `AED-Setup`) for a Pi with no network. |
 | `beepcal.py` | Calibration tool: records the AED chirp and proposes detector settings. `--device`, `--write`, `--file`. |
+| `beepwatch.py` | Live microphone watch: a line every 10 s, every sound event with a BEEP / not-a-beep verdict and the reason, gaps and rhythm check; `--report` and `--min-rms` to re-judge saved events. Built on branch `dashboard-industry-ready`, merged into `main` in 4.6.0. |
 | `beepreport.py` | Reads the beep log, groups beeps into bursts, estimates missed beeps. |
 | `camtest.py` | Standalone live camera test with a control panel (MJPEG over HTTP). |
 | `install-pi.sh` | One-time Pi setup: packages, systemd drop-ins from `pi-files/`, CPU limit by core count, Wi-Fi watchdog, monitor service, setup mode. Options `--power-guard`, `--hardware-watchdog`, `--no-apt`, `--dry-run`. |
@@ -133,7 +134,7 @@ POST: `/api/config`, `/api/roi`, `/api/find`, `/api/zoom`, `/api/rebase`, `/api/
 
 ## 6. Dashboard (UI)
 
-Six pages: Overview, Trends, System, Events, Snapshots, Settings. Left navigation (tabs row on phones), top bar with logo, cabinet name and location, Live or Offline pill, the session timer ("Dashboard switches off in N min", "Keep on"), theme control (auto, dark, light). Overview: status hero with "Verified N s ago" and 24 h and 7 d readiness, notices, four check cards (status light, beeps, pads and battery, cabinet), setup checklist (hidden when complete), device-health tiles with sparklines, tools, live camera with box editor and a 60 s strip, cabinet details, events. Settings has sub-sections (Cabinet, Camera, Detection, Sound, Alert rules, Alert channels, Dashboard and storage, Software, Display).
+Six pages: Overview, Trends, System, Events, Snapshots, Settings (4.4.0 to 4.6.0 added a Camera status card, a summary strip, report export as print/PDF and CSV, and a "What to expect next" card with a forecast of the next flash, chirp and daily check). Left navigation (tabs row on phones), top bar with logo, cabinet name and location, Live or Offline pill, the session timer ("Dashboard switches off in N min", "Keep on"), theme control (auto, dark, light). Overview: status hero with "Verified N s ago" and 24 h and 7 d readiness, notices, four check cards (status light, beeps, pads and battery, cabinet), setup checklist (hidden when complete), device-health tiles with sparklines, tools, live camera with box editor and a 60 s strip, cabinet details, events. Settings has sub-sections (Cabinet, Camera, Detection, Sound, Alert rules, Alert channels, Dashboard and storage, Software, Display).
 
 Quality bar met on 2026-11-14: WCAG 2.x AA checked with axe-core across all six pages, light and dark, desktop and phone: **0 violations**. Status is never shown by colour alone. Every page has loading, error ("Try again") and offline states (`pageLoading`, `pageOK`, `pageFail` in `ui/js/core.js`). Theme tokens are CSS variables (`--ok`, `--warning`, `--critical`, `--info`, plus AA-safe strong and text variants). The axe and functional test scripts used so far are **not yet saved in the repo** (open item).
 

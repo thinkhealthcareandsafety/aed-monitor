@@ -2,14 +2,27 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
-## 4.4.0 (2026-11-20)
+## 4.6.0 (2026-11-20)
+- Merged the `dashboard-industry-ready` branch (dashboard 4.4.0 and 4.5.0 work, `beepwatch.py`) with the door sensor into `main`. One line of work from now on: `main`.
 - **Door sensor:** magnetic reed switch on GPIO17 (pin 11) and GND (pin 9). Read with `pinctrl` (no extra package), debounced (2 reads, about 1 s), events "Door opened / Door closed" in the log, warning and alert when the door stays open longer than `door.open_alert_minutes` (default 5). Cabinet card on the Overview shows door closed or open (with the time of the last opening). New Settings section "Door sensor" (`door.enabled`, `door.gpio`, `door.open_alert_minutes`, `door.invert` for a normally-open switch). Tests: `python3 -m unittest tests.test_door -v`.
 
 ## Unreleased
+- `beepwatch.py`: live microphone watch (a line every 10 s, every sound event with a BEEP / not-a-beep verdict and the reason, gaps between beeps, rhythm check and a summary on Ctrl+C); one line per second in a daily file (old files deleted after 7 days), reopens the microphone if it drops out, `--quiet` for the background, low CPU priority; measuring only, changes no setting.
 - `backup.sh` and `restore.sh`: one file with settings, history database (consistent copy), snapshots, Wi-Fi networks and boot config; restore on a new Pi in one command. Tested end to end.
 - `install-pi.sh`: new options `--i2s-mic` (INMP441 boot config and first settings), `--daily-backup` (nightly timer, newest 7 kept); a `--background` mode was tried and removed because sudo cannot use the password in a background job (re-running the installer is safe instead); sound cards addressed by name in the hints.
 - Beep detector: absolute minimum loudness (`audio.min_rms`) now also applies with numpy, so a very quiet microphone gives no false beeps.
 - Docs: `RESEARCH_REPORT` (md and pdf), `PROJECT_CONTEXT`.
+
+## 4.5.0 (2026-11-19)
+
+- Dashboard Overview: new "What to expect next" card. It estimates the next status flash, the next AED chirp
+  (or the next 30-minute chirp burst, and says when one is overdue) and the next daily check message,
+  from the rhythm the monitor has measured. `/api/state` has a new `forecast` field.
+
+## 4.4.0 (2026-11-19)
+- Overview: Camera status card (speed against target, last 5 minutes, newest picture age, picture size, dropped frames, camera restarts).
+- Overview: summary strip (status, running time, last flash, last alert, pads and battery days left, Tailscale address, device name).
+- Report: `/api/report?days=N` (printable page, Save as PDF from the browser) and `/api/report.csv?days=N`; buttons on the Trends page.
 
 ## 4.3.0 (2026-11-16)
 - Dashboard rebuilt as modules: `dashboard.html` (markup), `ui/app.css`, `ui/js/*.js`; strict content security policy.

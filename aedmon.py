@@ -47,6 +47,7 @@ import copy
 import datetime
 import fcntl
 import hmac
+import html
 import io
 import json
 import logging
@@ -81,7 +82,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.4.0"
+VERSION = "4.6.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -395,6 +396,12 @@ class Store:
                          "ORDER BY ts DESC LIMIT ? OFFSET ?" % (" WHERE " + " AND ".join(where) if where else ""),
                          tuple(args) + (limit, offset), fetch=True)
         return [dict(zip(("ts", "level", "status", "message", "snapshot"), r)) for r in rows]
+
+    def notable(self, since, limit=60):
+        """Problems and warnings since a time (newest first), for the report."""
+        rows = self._run("SELECT ts,level,status,message FROM events WHERE ts>=? AND level IN ('critical','warning') "
+                         "ORDER BY ts DESC LIMIT ?", (since, limit), fetch=True) or []
+        return [dict(zip(("ts", "level", "status", "message"), r)) for r in rows]
 
     # worst status first: what a bucket of minutes is called when it held several statuses
     WORST = ("CAMERA_ERROR", "SERVICE", "ATTENTION", "BEEPING", "DARK", "IN_USE", "UNCLEAR", "IRREGULAR",
@@ -817,6 +824,22 @@ def run_text(cmd, timeout=4):
         return ""
 
 
+def net_info():
+    """This Pi's network name and its Tailscale address (empty when Tailscale is not installed or signed out)."""
+    out = {"host": socket.gethostname(), "tailscale": None}
+    raw = run_text(["tailscale", "status", "--json"], 3)
+    if raw:
+        try:
+            me = json.loads(raw).get("Self") or {}
+            ips = me.get("TailscaleIPs") or []
+            out["tailscale"] = {"name": (me.get("DNSName") or "").rstrip("."),
+                                "ip": next((i for i in ips if "." in i), ""),
+                                "online": bool(me.get("Online"))}
+        except (ValueError, AttributeError):
+            pass
+    return out
+
+
 class SysProbe:
     """Cheap reads of /proc and a few tiny commands. Nothing here may ever break the dashboard."""
 
@@ -1169,6 +1192,8 @@ class Monitor:
         self.jpeg_cond = threading.Condition()
         self.jpeg, self.jpeg_id = None, 0
         self.fps = 0.0
+        self.fps_hist = collections.deque(maxlen=60)   # one value per 5 s = the last 5 minutes
+        self.cam_starts, self.cam_started_wall, self.cam_size = 0, 0.0, (0, 0)
         self.started, self.started_wall = mono(), time.time()
         self.analyze_alive = mono()
         self.cam_restart = threading.Event()
@@ -1444,10 +1469,14 @@ class Monitor:
             stop = self.cam_restart
             proc = None
             try:
+                self.cam_starts += 1
+                self.cam_started_wall = time.time()
                 if self.demo:
                     source = demo_frames(stop, self.cfg["camera"]["fps"])
+                    self.cam_size = (self.cfg["camera"]["width"], self.cfg["camera"]["height"])
                 else:
                     cmd, w, h = self._camera_cmd()
+                    self.cam_size = (w, h)
                     log.info("camera: %s", " ".join(cmd))
                     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                             bufsize=1 << 20)
@@ -1473,6 +1502,7 @@ class Monitor:
                     n += 1
                     if now - t0 >= 5:
                         self.fps, n, t0 = round(n / (now - t0), 1), 0, now
+                        self.fps_hist.append(self.fps)
                     backoff = 2
                     if stop.is_set():
                         break
@@ -2134,6 +2164,52 @@ class Monitor:
         else:
             self.clear_notice("nochirp")
 
+    def forecast(self, now):
+        """What to expect next. Estimates from what was measured: the flash rhythm, the chirp rhythm and the
+        daily 'still running' message. 'eta' is seconds from now (negative = late)."""
+        out = {"flash": None, "beep": None, "heartbeat": None}
+        last = self.flashes[-1] if self.flashes else None
+        fl = self.flash_summary(now, 60)
+        p = self.period_of(fl["G"] or fl["R"] or fl["U"])
+        if last and p:
+            late = now - last[0]
+            eta = p - (late % p) if late < 3 * p + 2 else p - late
+            out["flash"] = {"period": p, "eta": round(eta, 1), "colour": last[1],
+                            "overdue": late > 3 * p + 2, "late": round(late)}
+        if self.cfg["audio"]["enabled"]:
+            if self.status in ("ATTENTION", "SERVICE", "DARK", "IRREGULAR"):
+                w = self.chirp_windows()
+                if w:
+                    cur = w[-1]
+                    inw = sorted(b for b in self.beeps if b >= cur[0])
+                    steps = [b - a for a, b in zip(inw, inw[1:]) if 5 <= b - a <= 15]
+                    step = statistics.median(steps) if steps else 10.0
+                    ago = now - cur[1]
+                    starts = [b[0] for b in w]
+                    gaps = [b - a for a, b in zip(starts, starts[1:]) if 600 <= b - a <= 7200]
+                    interval = statistics.median(gaps) if gaps else 1860.0
+                    if cur[2] < 6 and ago <= step * 2.5:
+                        out["beep"] = {"kind": "chirp", "eta": round(step - ago, 1), "step": round(step, 1),
+                                       "count": cur[2], "of": 6, "basis": "measured" if steps else "typical"}
+                    else:
+                        eta = cur[0] + interval - now
+                        out["beep"] = {"kind": "burst", "eta": round(eta), "interval": round(interval),
+                                       "count": cur[2], "of": 6, "last_ago": round(ago),
+                                       "basis": "measured" if gaps else "typical",
+                                       "overdue": eta < -0.25 * interval}
+                else:
+                    out["beep"] = {"kind": "none_yet"}
+            else:
+                out["beep"] = {"kind": "quiet"}                 # healthy AED: no chirps expected
+        hb = self.cfg["alerts"].get("heartbeat_hour", -1)
+        if hb is not None and hb >= 0:
+            lt = time.localtime()
+            left = ((hb - lt.tm_hour) * 3600 - lt.tm_min * 60 - lt.tm_sec) % 86400
+            if lt.tm_hour == hb and self.alerter.last_heartbeat_day == lt.tm_yday:
+                left = 86400 - (lt.tm_min * 60 + lt.tm_sec)      # today's message is already sent
+            out["heartbeat"] = {"eta": left, "hour": hb}
+        return out
+
     def flash_summary(self, now, secs):
         recent = [e for e in self.flashes if now - e[0] <= secs]
         out = {"R": [], "G": [], "U": []}
@@ -2480,6 +2556,7 @@ class Monitor:
                 "last_flash": {"colour": last[1], "ago": round(now - last[0], 1),
                                "ms": round(last[2] * 1000)} if last else None,
                 "light": self.light,
+                "forecast": self.forecast(now),
                 "roi": self.cfg["detection"]["roi"],
                 "zoomed": self.cfg["camera"]["crop"] != [0.0, 0.0, 1.0, 1.0],
                 "finding": round(max(self.find_until - now, 0)) if self.find_until else 0,
@@ -2518,6 +2595,14 @@ class Monitor:
                       "limit_min": dc.get("open_alert_minutes", 5)}
         st["sys"] = self.probe.quick(self.children)
         st["dashboard"] = self.web_ctl.info() if self.web_ctl else None
+        c, hist = self.cfg["camera"], list(self.fps_hist)
+        st["camera"] = {"fps": self.fps, "target_fps": c["fps"], "width": self.cam_size[0],
+                        "height": self.cam_size[1], "format": c["format"], "analysed": self.frame_count,
+                        "dropped": self.dropped, "starts": self.cam_starts, "started": self.cam_started_wall or None,
+                        "fps_min": min(hist) if hist else None,
+                        "fps_avg": round(sum(hist) / len(hist), 1) if hist else None,
+                        "shutter": c["shutter"], "ev": c["ev"], "flip": bool(c["flip"])}
+        st["net"] = self.probe.cached("net", 60, net_info) or {}
         return st
 
     def diagnostics_text(self):
@@ -2712,6 +2797,110 @@ class AuthGuard:
             self.fails.pop(ip, None)
 
 
+# --------------------------------------------------------------------------
+# Report: one printable page (Save as PDF from the browser) and a CSV with the same numbers
+# --------------------------------------------------------------------------
+def report_data(mon, days):
+    days = int(min(max(days, 1), 90))
+    t = mon.store.trends(days * 24)
+    since = time.time() - days * 86400
+    return {"days": days, "generated": time.time(), "version": VERSION, "site": mon.cfg["site"],
+            "summary": t["summary"], "daily": t["daily"], "expiry": expiry_info(mon.cfg["site"]),
+            "events": mon.store.notable(since), "channels": mon.alerter.channels(),
+            "uptime": mono() - mon.started, "host": socket.gethostname()}
+
+
+def report_csv(d):
+    rows = [["section", "item", "value"],
+            ["report", "generated", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d["generated"]))],
+            ["report", "period_days", d["days"]], ["report", "software_version", d["version"]],
+            ["site", "name", d["site"].get("name", "")], ["site", "location", d["site"].get("location", "")],
+            ["site", "device", d["host"]]]
+    labels = {"ready_pct": "ready_percent", "problem_min": "problem_minutes", "outages": "problem_periods",
+              "longest_outage_min": "longest_problem_minutes", "incidents": "critical_events",
+              "coverage_pct": "monitoring_coverage_percent", "monitor_down_min": "monitor_off_minutes",
+              "flashes_green": "green_flashes", "flashes_red": "red_flashes", "avg_period": "avg_flash_period_s"}
+    for k, name in labels.items():
+        rows.append(["summary", name, "" if d["summary"].get(k) is None else d["summary"][k]])
+    for item, v in d["expiry"].items():
+        rows.append(["expiry", item + "_date", v["date"]])
+        rows.append(["expiry", item + "_days_left", "" if v["days"] is None else v["days"]])
+    for r in d["daily"]:
+        tot = r["total"] or 1
+        rows.append(["daily", r["d"], "ready %d%% / problem %d min / monitored %d min" % (
+            round(100.0 * r["ready"] / tot), r["critical"], r["total"])])
+    for e in d["events"]:
+        rows.append(["event", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["ts"])),
+                     "%s: %s" % (e["status"], e["message"])])
+    out = []
+    for r in rows:
+        cells = []
+        for v in r:
+            v = str(v)
+            if v[:1] in ("=", "+", "-", "@", "\t", "\r"):      # spreadsheet formula guard
+                v = "'" + v
+            cells.append('"' + v.replace('"', '""') + '"')
+        out.append(",".join(cells))
+    return "\n".join(out)
+
+
+def report_html(d):
+    e = html.escape
+    s = d["summary"]
+    when = lambda ts: time.strftime("%d %b %Y %H:%M", time.localtime(ts))
+
+    def val(v, unit=""):
+        return "-" if v is None else "%s%s" % (v, unit)
+
+    def mins(m):
+        return "0" if not m else ("%d min" % m if m < 120 else "%.1f h" % (m / 60.0))
+    ex = []
+    for item in ("pads", "battery"):
+        v = d["expiry"][item]
+        ex.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            item.capitalize(), e(v["date"] or "not set"),
+            "-" if v["days"] is None else ("expired %d days ago" % -v["days"] if v["days"] < 0
+                                           else "%d days left" % v["days"])))
+    daily = "".join("<tr><td>%s</td><td>%d%%</td><td>%s</td><td>%s</td></tr>" % (
+        e(r["d"]), round(100.0 * r["ready"] / (r["total"] or 1)), mins(r["critical"]), mins(r["total"]))
+        for r in reversed(d["daily"])) or '<tr><td colspan="4">No history yet.</td></tr>'
+    events = "".join("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        when(x["ts"]), e(x["level"]), e(x["message"])) for x in d["events"]) or \
+        '<tr><td colspan="3">No problems or warnings in this period.</td></tr>'
+    site = d["site"]
+    return """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AED Monitor report</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#111;max-width:860px;margin:24px auto;padding:0 16px}
+h1{margin:0 0 4px}h2{margin:26px 0 8px;font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#444}
+.sub{color:#555;margin:0 0 14px}table{border-collapse:collapse;width:100%%}th,td{border:1px solid #ccd;padding:6px 9px;text-align:left}
+th{background:#eef1f6}.big{display:flex;gap:10px;flex-wrap:wrap}.big div{flex:1;min-width:140px;border:1px solid #ccd;border-radius:8px;padding:10px}
+.big b{display:block;font-size:22px}.big span{color:#555;font-size:12px;text-transform:uppercase}
+button{padding:8px 14px;font-size:14px;margin-bottom:12px}@media print{button{display:none}body{margin:0}}</style></head><body>
+<button id="print">Print / Save as PDF</button>
+<h1>AED Monitor report</h1>
+<p class="sub">%(name)s %(loc)s &middot; last %(days)d days &middot; made %(gen)s &middot; device %(host)s &middot; version %(ver)s</p>
+<div class="big"><div><span>Ready share</span><b>%(ready)s</b></div><div><span>Problem time</span><b>%(prob)s</b></div>
+<div><span>Critical events</span><b>%(inc)s</b></div><div><span>Monitoring coverage</span><b>%(cov)s</b></div></div>
+<h2>Summary</h2><table><tbody>
+<tr><th>Problem periods</th><td>%(outages)s (longest %(longest)s)</td></tr>
+<tr><th>Monitor was switched off</th><td>%(down)s</td></tr>
+<tr><th>Flashes seen (green / red)</th><td>%(fg)s / %(fr)s</td></tr>
+<tr><th>Average flash period</th><td>%(per)s</td></tr>
+<tr><th>Alert channels</th><td>%(ch)s</td></tr>
+<tr><th>Monitor running for</th><td>%(up)s</td></tr></tbody></table>
+<h2>Pads and battery</h2><table><thead><tr><th>Item</th><th>Expiry date</th><th>Days</th></tr></thead><tbody>%(ex)s</tbody></table>
+<h2>Day by day</h2><table><thead><tr><th>Day</th><th>Ready</th><th>Problem time</th><th>Monitored</th></tr></thead><tbody>%(daily)s</tbody></table>
+<h2>Problems and warnings</h2><table><thead><tr><th>Time</th><th>Level</th><th>What happened</th></tr></thead><tbody>%(events)s</tbody></table>
+<script src="/ui/js/print.js"></script></body></html>""" % {
+        "name": e(site.get("name", "") or "AED cabinet"), "loc": e(("(%s)" % site["location"]) if site.get("location") else ""),
+        "days": d["days"], "gen": when(d["generated"]), "host": e(d["host"]), "ver": e(d["version"]),
+        "ready": val(s["ready_pct"], " %"), "prob": mins(s["problem_min"]), "inc": s["incidents"],
+        "cov": val(s["coverage_pct"], " %"), "outages": s["outages"], "longest": mins(s["longest_outage_min"]),
+        "down": mins(s["monitor_down_min"]), "fg": s["flashes_green"], "fr": s["flashes_red"],
+        "per": val(s["avg_period"], " s"), "ch": e(", ".join(d["channels"]) or "none set up"),
+        "up": mins(int(d["uptime"] / 60)), "ex": "".join(ex), "daily": daily, "events": events}
+
+
 def make_handler(mon):
     guard = AuthGuard()
 
@@ -2843,6 +3032,15 @@ def make_handler(mon):
                 self._json(mon.probe.details(mon.children, mon.state()))
             elif p == "/api/trends":
                 self._json(mon.store.trends(num("hours", 24, 1, 24 * 90)))
+            elif p in ("/api/report", "/api/report.csv"):
+                d = report_data(mon, num("days", 7, 1, 90))
+                if p.endswith(".csv"):
+                    self._send(200, "text/csv; charset=utf-8", report_csv(d).encode(), {
+                        "Content-Disposition": 'attachment; filename="aed_report_%s.csv"' % time.strftime("%Y%m%d")})
+                else:
+                    self._send(200, "text/html; charset=utf-8", report_html(d).encode(), {
+                        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+                        "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
             elif p == "/api/diagnostics":
                 self._send(200, "text/plain; charset=utf-8", mon.diagnostics_text().encode(),
                            {"Content-Disposition": 'attachment; filename="aed_diagnostics_%s.txt"'
