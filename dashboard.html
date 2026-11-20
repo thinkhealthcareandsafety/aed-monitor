@@ -40,9 +40,9 @@
  <div class="checks4" id="checks"></div>
  <div class="card hidden" id="setup"></div>
  <details class="card dh" id="devhealth"><summary><i class="ic" data-ic="server"></i>Device health <span class="pill" id="dh-state"></span><span class="grow"></span><span class="pill" id="dh-fps"></span><span class="pill" id="dh-cpu"></span><span class="pill" id="dh-temp"></span><span class="pill" id="dh-net"></span></summary><div class="kpis" id="kpis"></div></details>
- <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
- <div class="card" id="fccard"><h2><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></h2><div class="sumbar" id="fcbar"></div></div>
- <div class="card"><h2>Tools</h2><div class="abtns">
+ <details class="card dh" id="camcard"><summary><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></summary><div class="kpis" id="camkpis"></div></details>
+ <details class="card dh" id="fccard"><summary><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></summary><div class="sumbar" id="fcbar"></div></details>
+ <details class="card dh"><summary><i class="ic" data-ic="sliders"></i>Tools</summary><div class="abtns">
   <button class="abtn" id="b-find"><i class="ic" data-ic="target"></i><b>Auto-find light</b><small>Locate the status light by itself</small></button>
   <button class="abtn" id="b-edit"><i class="ic" data-ic="crop"></i><b>Adjust box</b><small>Draw the watched area by hand</small></button>
   <button class="abtn" id="b-zoom"><i class="ic" data-ic="zoom"></i><b id="t-zoom">Zoom in</b><small>Digital zoom on the light</small></button>
@@ -51,7 +51,7 @@
   <button class="abtn" id="b-test"><i class="ic" data-ic="bell"></i><b>Send test alert</b><small>Check Telegram, WhatsApp, email</small></button>
   <button class="abtn" id="b-report"><i class="ic" data-ic="download"></i><b>Download report</b><small>Everything needed for support</small></button>
   <button class="abtn danger" id="b-restart"><i class="ic" data-ic="refresh"></i><b>Restart monitor</b><small>About 1-2 minutes</small></button>
- </div></div>
+ </div></details>
  <div class="grid2">
   <div class="card"><h2>Live camera</h2>
    <div class="video idle" id="video"><img id="stream" alt="" style="visibility:hidden"><canvas id="ov"></canvas>
@@ -71,7 +71,7 @@
    <div class="card"><h2>This cabinet <span class="grow"></span><button class="btn sm" data-set="site">Edit</button></h2><div class="cab" id="cab"></div></div>
    <div class="card"><h2>Last 24 hours</h2><div class="cw"><canvas class="chart h50" id="day"></canvas></div>
     <div class="legend"><span><i style="background:var(--ok)"></i>Ready</span><span><i style="background:var(--warning)"></i>Warning</span><span><i style="background:var(--critical)"></i>Problem</span><span><i style="background:var(--info)"></i>Setup</span></div></div>
-   <div class="card"><h2>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></h2><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></div>
+   <details class="card dh"><summary><i class="ic" data-ic="bell"></i>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></summary><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></details>
    <div class="card"><h2>Recent events <span class="grow"></span><button class="btn sm" data-go="events">All events</button></h2><ul class="events" id="recent"></ul></div>
   </div>
  </div>
