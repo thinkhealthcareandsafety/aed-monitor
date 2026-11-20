@@ -18,7 +18,7 @@ function drawTrends(){if(!TD||tab!=='trends')return;const T=TD,t0=T.since,t1=T.n
  plot($('c-period'),{t0,t1,bucket:b,yMin:0,dec:1,unit:' s',lines:[{y:CFG?CFG.detection.period_max:10,color:'--warning'}],series:[{name:'Flash period',color:'--accent',pts:T.flash.map(r=>[r[0],r[3]])}]});
  $('h-flashes').textContent='Flashes per '+dur(b);plot($('c-flashes'),{t0,t1,bucket:b,yMin:0,series:[{name:'Green',color:'--ok',pts:T.flash.map(r=>[r[0],r[1]])},{name:'Red',color:'--critical',pts:T.flash.map(r=>[r[0],r[2]])}]});
  const sp=i=>T.sys.map(r=>[r[0],r[i]]);
- plot($('c-cpu'),{t0,t1,bucket:b,yMin:0,yMax:100,fmt:v=>Math.round(v)+'%',lines:[{y:90,color:'--critical'}],series:[{name:'Whole Pi',color:'--accent',pts:sp(2)},{name:'Monitor',color:'#a855f7',pts:sp(8)}]});
+ plot($('c-cpu'),{t0,t1,bucket:b,yMin:0,yMax:100,fmt:v=>Math.round(v)+'%',lines:[{y:90,color:'--critical'}],series:[{name:'Whole Pi',color:'--accent',pts:sp(2)},{name:'Monitor',color:'#A78BFA',pts:sp(8)}]});
  plot($('c-load'),{t0,t1,bucket:b,yMin:0,dec:1,lines:[{y:2,color:'--warning'}],series:[{name:'Load',color:'--accent',pts:sp(1)}]});
  plot($('c-temp'),{t0,t1,bucket:b,dec:0,unit:' °C',lines:[{y:70,color:'--warning'},{y:80,color:'--critical'}],series:[{name:'Temperature',color:'--warning',pts:sp(4)}]});
  plot($('c-mem'),{t0,t1,bucket:b,yMin:0,yMax:100,fmt:v=>Math.round(v)+'%',lines:[{y:90,color:'--warning'}],series:[{name:'Memory used',color:'--info',pts:sp(3)}]});

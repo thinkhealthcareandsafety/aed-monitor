@@ -17,7 +17,7 @@ function drawOverlay(){const c=$('ov'),v=$('video'),d=devicePixelRatio||1;c.widt
  g.strokeStyle=col;g.lineWidth=2.5;g.strokeRect(b.x,b.y,b.w,b.h);
  if(edit){g.fillStyle=col;for(const[px,py]of[[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]])g.fillRect(px-HS/2,py-HS/2,HS,HS)}
  const lab=edit?'Adjusting':(S&&S.light?({G:'GREEN FLASH',R:'RED FLASH',U:'FLASH',g:'GREEN ON',r:'RED ON',D:'OFF',W:'WASHED OUT'}[S.light.kind]):'');
- if(lab){g.font='600 12px system-ui';const tw=g.measureText(lab).width+10,ly=b.y>22?b.y-20:b.y+b.h+2;g.fillStyle=col;g.fillRect(b.x,ly,tw,18);g.fillStyle=edit?'#000':'#fff';g.fillText(lab,b.x+5,ly+13)}}
+ if(lab){g.font='600 12px Manrope,system-ui';const tw=g.measureText(lab).width+10,ly=b.y>22?b.y-20:b.y+b.h+2;g.fillStyle=col;g.fillRect(b.x,ly,tw,18);g.fillStyle=edit?'#000':'#fff';g.fillText(lab,b.x+5,ly+13)}}
 function pos(e){const r=imgRect(),b=$('ov').getBoundingClientRect();return[Math.min(Math.max((e.clientX-b.left-r.x)/r.w,0),1),Math.min(Math.max((e.clientY-b.top-r.y)/r.h,0),1)]}
 function fix(r){let[x,y,w,h]=r;w=Math.min(Math.max(w,.01),1);h=Math.min(Math.max(h,.01),1);x=Math.min(Math.max(x,0),1-w);y=Math.min(Math.max(y,0),1-h);return[x,y,w,h]}
 function startEdit(){edit=(S&&S.roi)?S.roi.slice():[.42,.4,.16,.2];$('video').classList.add('edit');$('boxbar').classList.remove('hidden');$('b-edit').classList.add('on');

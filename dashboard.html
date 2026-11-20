@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AED Monitor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060B16">
+<title>AED Monitor | Think Health</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060B16'/%3E%3Cpath d='M16 25s-8-5-8-11a4.5 4.5 0 0 1 8-2.6A4.5 4.5 0 0 1 24 14c0 6-8 11-8 11z' fill='none' stroke='%230086C4' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M9 17h4l1.5-3 3 6 1.5-3h4' fill='none' stroke='%236CCBFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/ui/app.css"></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <div id="offline" class="banner hidden" role="alert"><span id="offtext"></span></div>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
 <header class="top">
- <div class="brand"><i class="ic" data-ic="logo" style="width:26px;height:26px"></i>AED Monitor</div>
+ <div class="brand"><img class="logo d" src="/ui/img/logo-ondark.png" alt="Think Health" width="100" height="30"><img class="logo l" src="/ui/img/logo-onlight.png" alt="" width="102" height="30"><span class="pname">AED Monitor</span></div>
  <div class="site" id="site"></div><div class="sp"></div>
  <span class="pill warn hidden" id="dtimer"><i class="ic" data-ic="clock" style="width:14px;height:14px"></i><span id="dtext"></span><button class="btn sm" id="b-keep" style="margin-left:4px">Keep on</button></span>
  <span class="pill" id="conn"><i></i><span class="lbl">Connecting</span></span>
@@ -63,7 +65,7 @@
    <div class="hint" id="hint"></div>
    <h2 style="margin-top:14px">Status light, last 60 seconds</h2>
    <canvas class="strip" id="strip"></canvas><div class="axis"><span>60 s ago</span><span>now</span></div>
-   <div class="legend"><span><i style="background:#22c55e"></i>Green flash</span><span><i style="background:#ef4444"></i>Red flash</span><span><i style="background:#a855f7"></i>Colour unclear</span><span><i style="background:#86efac"></i>Green on</span><span><i style="background:#fca5a5"></i>Red on</span><span><i style="background:#3a414c"></i>Off</span></div>
+   <div class="legend"><span><i style="background:#2DD4A0"></i>Green flash</span><span><i style="background:#E5484D"></i>Red flash</span><span><i style="background:#A78BFA"></i>Colour unclear</span><span><i style="background:#9FE8CF"></i>Green on</span><span><i style="background:#F4A6A8"></i>Red on</span><span><i style="background:#4A5568"></i>Off</span></div>
   </div>
   <div class="stack">
    <div class="card"><h2>This cabinet <span class="grow"></span><button class="btn sm" data-set="site">Edit</button></h2><div class="cab" id="cab"></div></div>
@@ -90,7 +92,7 @@
  <div class="grid2c">
   <div class="card"><h2>Flash period (seconds)</h2><div class="cw"><canvas class="chart h150" id="c-period"></canvas></div></div>
   <div class="card"><h2 id="h-flashes">Flashes</h2><div class="cw"><canvas class="chart h150" id="c-flashes"></canvas></div><div class="legend"><span><i style="background:var(--ok)"></i>Green</span><span><i style="background:var(--critical)"></i>Red</span></div></div>
-  <div class="card"><h2>CPU use</h2><div class="cw"><canvas class="chart h150" id="c-cpu"></canvas></div><div class="legend"><span><i style="background:var(--accent)"></i>Whole Pi</span><span><i style="background:#a855f7"></i>Monitor program</span></div></div>
+  <div class="card"><h2>CPU use</h2><div class="cw"><canvas class="chart h150" id="c-cpu"></canvas></div><div class="legend"><span><i style="background:var(--accent)"></i>Whole Pi</span><span><i style="background:#A78BFA"></i>Monitor program</span></div></div>
   <div class="card"><h2>Load average</h2><div class="cw"><canvas class="chart h150" id="c-load"></canvas></div></div>
   <div class="card"><h2>Temperature</h2><div class="cw"><canvas class="chart h150" id="c-temp"></canvas></div></div>
   <div class="card"><h2>Memory used</h2><div class="cw"><canvas class="chart h150" id="c-mem"></canvas></div></div>
