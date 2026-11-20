@@ -59,7 +59,8 @@ const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).tri
 const LV={ok:'ok',warning:'warning',critical:'critical',info:'info'};
 let S=null,CFG=null,META=null,tab='overview';
 const lvlOf=st=>META&&META.status[st]?META.status[st][0]:'info';
-const titleOf=st=>META&&META.status[st]?META.status[st][1]:st;
+const EXTRA_TITLES={DOOR_OPEN:'Door opened',DOOR_CLOSED:'Door closed',DOOR_STATE:'Door sensor',DOOROPEN:'Door left open',DOORERR:'Door sensor problem'};
+const titleOf=st=>META&&META.status[st]?META.status[st][1]:(EXTRA_TITLES[st]||st);
 /* ---------- tabs ---------- */
 const TABS=['overview','trends','system','events','snaps','settings'];
 function showTab(t){if(!TABS.includes(t))t='overview';tab=t;

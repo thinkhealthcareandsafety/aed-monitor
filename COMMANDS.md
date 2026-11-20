@@ -284,6 +284,19 @@ The WhatsApp channel is built for CallMeBot only. Anantya AI is not connected ye
 
 Load below 1 is good, above 2 is overloaded on a 1-core Pi Zero W. A Pi Zero 2 W (4 cores, same camera cable) is the real fix: estimate 15 to 30% of its total capacity instead of 100%.
 
+## 13b. Door sensor (reed switch) (PI)
+
+Wiring: one wire to pin 11 (GPIO17), the other to pin 9 (GND), normally-closed switch. Diagram: `docs/img/door_sensor_wiring.png`.
+
+| What | Command |
+|---|---|
+| Test the switch (move the magnet near and away for 20 s) | `pinctrl set 17 ip pu; prev=""; for i in $(seq 40); do v=$(pinctrl get 17 \| grep -o -E "(hi\|lo)" \| head -1); if [ "$v" != "$prev" ]; then if [ "$v" = lo ]; then echo "$(date +%T) CLOSED"; else echo "$(date +%T) OPEN"; fi; prev=$v; fi; sleep 0.5; done; echo finished` |
+| Switch the feature on (then restart) | `cd ~/aed-monitor && python3 -c "import json;p='aedmon_config.json';c=json.load(open(p));c.setdefault('door',{})['enabled']=True;json.dump(c,open(p,'w'),indent=2)" && sudo systemctl restart aed-monitor` |
+| Or in the dashboard | Settings, Door sensor, tick "Door sensor fitted", Save |
+| Run the logic tests (no Pi needed) | `python3 -m unittest tests.test_door -v` |
+
+CLOSED (magnet near) and OPEN (magnet away) must alternate. A normally-open switch gives the opposite: tick "Normally-open switch" in the settings.
+
 ## 14. Move to a new Pi: backup and restore (PI)
 
 **Easy way (recommended): `backup.sh` and `restore.sh`.** The backup holds your settings (alert keys, dashboard password, camera box, calibration), the history database, snapshots, saved Wi-Fi networks and the boot config. It has passwords inside: keep it private, never put it in GitHub.

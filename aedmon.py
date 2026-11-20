@@ -81,7 +81,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.3.0"
+VERSION = "4.4.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -134,6 +134,10 @@ DEFAULT_CONFIG = {
                   "user": "", "password": "", "sender": "", "to": ""},
         "webhook": {"enabled": False, "url": ""},
     },
+    "door": {"enabled": False,    # magnetic reed switch between a GPIO pin and GND (wired normally-closed)
+             "gpio": 17,          # GPIO number (physical pin 11); pin 9 is GND
+             "open_alert_minutes": 5,   # warn when the door stays open this long
+             "invert": False},    # True for a normally-open switch (door shut = open circuit)
     "web": {"host": "", "port": 8080, "password": "",    # host "" = all IPv4 + IPv6 addresses
             "on_demand": True},       # dashboard only after: python3 aedmon.py --dashboard
     "storage": {"retention_days": 90, "max_snapshots": 300},
@@ -154,6 +158,7 @@ RANGES = {
     "alerts.max_per_hour": (1, 120), "alerts.email.port": (1, 65535),
     "web.port": (1024, 65535), "storage.retention_days": (1, 3650),
     "storage.max_snapshots": (10, 20000),
+    "door.gpio": (2, 27), "door.open_alert_minutes": (1, 1440),
 }
 SECRET_KEYS = {"token", "apikey", "password"}
 SECRET_MASK = "__set__"
@@ -1130,6 +1135,24 @@ class BeepRhythm:
             self.slot += self.period
 
 
+class DoorDebounce:
+    """A door reading counts only after `need` identical reads in a row (ignores a bouncing contact or a bump)."""
+
+    def __init__(self, need=2):
+        self.need, self.pending, self.n, self.state = need, None, 0, None
+
+    def feed(self, value):
+        """Give one reading ('open' or 'closed'). Returns the new state when it changed, else None."""
+        if value == self.pending:
+            self.n += 1
+        else:
+            self.pending, self.n = value, 1
+        if self.n >= self.need and value != self.state:
+            self.state = value
+            return value
+        return None
+
+
 class Monitor:
     def __init__(self, cfg_path, data_dir, demo=False):
         self.cfg_path, self.data_dir, self.demo = cfg_path, data_dir, demo
@@ -1169,6 +1192,7 @@ class Monitor:
         self.beeps = collections.deque(maxlen=200)
         self.audio_rms, self.audio_tone = 0.0, None
         self.notices = {}
+        self.door = {"state": None, "since": 0.0, "since_wall": 0.0, "last_open": None, "last_close": None}
         self.system = {}
         self.minute_mark = int(time.time() // 60)
         self.purge_day = None
@@ -1317,10 +1341,87 @@ class Monitor:
     def start(self):
         for target, name in ((self._camera_loop, "camera"), (self._analyze_loop, "analyze"),
                              (self._jpeg_loop, "jpeg"), (self._tick_loop, "tick"),
-                             (self._audio_loop, "audio")):
+                             (self._audio_loop, "audio"), (self._door_loop, "door")):
             threading.Thread(target=target, name=name, daemon=True).start()
         if not self.cfg["detection"]["roi"]:
             self.start_find(manual=True)
+
+    # ---- door sensor (magnetic reed switch on a GPIO pin) ----
+    @staticmethod
+    def _read_pin(gpio):
+        """Level of a GPIO pin with its pull-up on: 'lo' or 'hi'; None when it cannot be read.
+        Uses 'pinctrl' (part of Raspberry Pi OS), so no extra package is needed."""
+        try:
+            out = subprocess.run(["pinctrl", "get", str(gpio)], capture_output=True, text=True, timeout=3).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        m = re.search(r"\|\s*(hi|lo)\b", out)
+        return m.group(1) if m else None
+
+    def _door_loop(self):
+        deb, errors, armed = DoorDebounce(2), 0, None
+        while True:
+            d = self.cfg.get("door", {})
+            if not d.get("enabled"):
+                if self.door["state"] is not None:
+                    self.door.update(state=None, since=0.0, since_wall=0.0)
+                    deb = DoorDebounce(2)
+                    self.clear_notice("dooropen")
+                    self.clear_notice("doorerr")
+                armed = None
+                time.sleep(5)
+                continue
+            gpio = int(d.get("gpio", 17))
+            if gpio in (18, 19, 20, 21):
+                self.set_notice("doorerr", "warning", "Door sensor pin clash",
+                                "GPIO%d is used by the I2S microphone. Use another pin (default GPIO17, pin 11)." % gpio,
+                                alert=False)
+                time.sleep(10)
+                continue
+            if armed != gpio:                      # pull-up on: a closed switch pulls the pin to ground
+                try:
+                    subprocess.run(["pinctrl", "set", str(gpio), "ip", "pu"], capture_output=True, timeout=3)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                armed = gpio
+            lvl = self._read_pin(gpio)
+            if lvl is None:
+                errors += 1
+                if errors >= 5:
+                    self.set_notice("doorerr", "warning", "Door sensor cannot be read",
+                                    "The 'pinctrl' tool did not answer for GPIO%d." % gpio, alert=False)
+                time.sleep(2)
+                continue
+            errors = 0
+            self.clear_notice("doorerr")
+            closed = (lvl == "lo") != bool(d.get("invert"))
+            changed = deb.feed("closed" if closed else "open")
+            if changed:
+                self._door_changed(changed)
+            time.sleep(0.5)
+
+    def _door_changed(self, new):
+        wall = time.time()
+        first = self.door["state"] is None
+        self.door["state"], self.door["since"], self.door["since_wall"] = new, mono(), wall
+        self.door["last_open" if new == "open" else "last_close"] = wall
+        if first:
+            log.info("door sensor started: door is %s", new)
+            self.store.event("info", "DOOR_STATE", "Door sensor started: the door is %s." % new)
+            return
+        log.info("door %s", new)
+        self.store.event("info", "DOOR_OPEN" if new == "open" else "DOOR_CLOSED",
+                         "Cabinet door opened." if new == "open" else "Cabinet door closed.")
+        if new == "closed":
+            self.clear_notice("dooropen")
+
+    def _door_check(self, now):
+        """Once a second: warn when the door has been open longer than the set time."""
+        d = self.cfg.get("door", {})
+        if d.get("enabled") and self.door["state"] == "open":
+            if now - self.door["since"] >= d.get("open_alert_minutes", 5) * 60:
+                self.set_notice("dooropen", "warning", "Cabinet door left open",
+                                "The door has been open since %s." % time.strftime("%H:%M", time.localtime(self.door["since_wall"])))
 
     def _camera_cmd(self):
         c = self.cfg["camera"]
@@ -2172,6 +2273,7 @@ class Monitor:
         if now - self.last_health >= 60:
             self.last_health = now
             self._health_check()
+        self._door_check(now)
         if now - getattr(self, "last_chirp", -1e9) >= 60:
             self.last_chirp = now
             self._chirp_check(now, status)
@@ -2409,6 +2511,11 @@ class Monitor:
             self.ready_cache_t = now
         st["ready_24h"], st["ready_7d"] = self.ready_cache
         st["expiry"] = expiry_info(self.cfg["site"])
+        dr, dc = self.door, self.cfg.get("door", {})
+        st["door"] = {"enabled": bool(dc.get("enabled")), "state": dr["state"], "since": dr["since_wall"] or None,
+                      "open_for": round(now - dr["since"]) if dr["state"] == "open" else None,
+                      "last_open": dr["last_open"], "last_close": dr["last_close"],
+                      "limit_min": dc.get("open_alert_minutes", 5)}
         st["sys"] = self.probe.quick(self.children)
         st["dashboard"] = self.web_ctl.info() if self.web_ctl else None
         return st

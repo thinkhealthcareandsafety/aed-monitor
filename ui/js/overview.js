@@ -66,8 +66,13 @@ function renderChecks(){if(!S)return;const sy=S.sys||{},sd=S.system||{},ex=S.exp
  if(p.days==null&&b.days==null)c3=chkCard('Pads & battery','none','Not set','Enter the dates','You get a reminder before they expire.','<button class="btn sm" data-set="site">Enter dates</button>');
  else{const items=[['Pads',p],['Battery',b]].filter(x=>x[1].days!=null).sort((x,y)=>x[1].days-y[1].days),n=items[0],o=items[1];
   c3=chkCard('Pads & battery',worst(items.map(x=>x[1].level)),n[1].days<=0?'Expired':n[1].days+' days',n[0]+' '+daysTxt(n[1].days),o?o[0]+' '+daysTxt(o[1].days):(p.days==null?'Battery date only':'Pad date not set'))}
- const uv=sd.throttled&1,uv2=sd.throttled&0x10000,hot=sy.temp!=null&&sy.temp>=80;
- const c4=chkCard('Cabinet',uv||hot?'critical':uv2||(sy.temp!=null&&sy.temp>=70)?'warning':'ok',uv||hot?'Problem':uv2?'Check':'OK',uv?'Power problem':'Power OK',(sy.temp!=null?sy.temp+' °C · ':'')+(sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm · ':'')+'door sensor not fitted');
+ const uv=sd.throttled&1,uv2=sd.throttled&0x10000,hot=sy.temp!=null&&sy.temp>=80,dr=S.door||{};
+ let cl=uv||hot?'critical':uv2||(sy.temp!=null&&sy.temp>=70)?'warning':'ok',cb=uv||hot?'Problem':uv2?'Check':'OK',cv=uv?'Power problem':'Power OK';
+ const hm=t=>dtf(t,{hour:'2-digit',minute:'2-digit'}),openLong=(S.notices||[]).some(n=>n.key==='dooropen');
+ let doorTxt='door sensor not set up';
+ if(dr.enabled){if(dr.state==='open'){doorTxt='door OPEN since '+hm(dr.since)+(dr.open_for>=60?' ('+dur(dr.open_for)+')':'');if(cl==='ok'){cl=openLong?'warning':'info';cb=openLong?'Check':'Open';cv=openLong?'Door left open':'Door open'}}
+  else if(dr.state==='closed')doorTxt='door closed'+(dr.last_open?' · last opened '+hm(dr.last_open):'');else doorTxt='door sensor starting'}
+ const c4=chkCard('Cabinet',cl,cb,cv,(sy.temp!=null?sy.temp+' °C · ':'')+(sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm · ':'')+doorTxt);
  $('checks').innerHTML=c1+c2+c3+c4}
 function renderSetup(){if(!S)return;const ex=S.expiry||{},st=S.site||{};
  const items=[['Status light found',!!S.roi,'camera','Find the light'],['Alerts set up',S.alerts.channels.length>0,'channels','Set up alerts'],['Cabinet details entered',!!(st.location&&st.aed_model),'site','Enter details'],

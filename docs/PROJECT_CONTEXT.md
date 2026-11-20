@@ -1,6 +1,6 @@
 # AED Monitor: full project context (for another AI, Cursor, or a new developer)
 
-Read this file first. It explains what the product is, how it works end to end, what exists in the code, what the hardware is, what works today, what is broken or unfinished, and how the owner likes to work. Last updated 2026-11-18 (software version 4.3.0). Keep it updated in the same commit as any change that makes it wrong.
+Read this file first. It explains what the product is, how it works end to end, what exists in the code, what the hardware is, what works today, what is broken or unfinished, and how the owner likes to work. Last updated 2026-11-20 (software version 4.4.0). Keep it updated in the same commit as any change that makes it wrong.
 
 Never put passwords, tokens, API keys, phone numbers, tailnet names or IP addresses into this repository. `aedmon_config.json` and `data/` are git-ignored on purpose.
 
@@ -63,7 +63,7 @@ Git-ignored runtime files: `aedmon_config.json` (settings and secrets, mode 0600
 ### Wiring on the 40-pin header (physical pin numbers)
 - Pin 1 is the bottom row, left end (SD-card end); even pins are the top row (outer edge).
 - INMP441: VDD pin 1 (3.3 V only), GND pin 34, L/R to GND, SCK pin 12 (GPIO18), WS pin 35 (GPIO19), SD pin 38 (GPIO20). The speaker amplifier later shares pins 12 and 35 and uses pin 40 (GPIO21) for its data.
-- Door sensor (planned): normally-closed magnetic reed contact between pin 11 (GPIO17) and pin 9 (GND). Closed = door shut = reads 0.
+- Door sensor (built, 4.4.0): normally-closed magnetic reed contact between pin 11 (GPIO17) and pin 9 (GND). Closed = door shut = reads 0.
 - Call button: pin 13 (GPIO27) and pin 14 (GND).
 - Speaker amplifier (planned): MAX98357A with a 4 to 8 ohm speaker of about 3 W.
 - Diagrams: `docs/img/` (`cabinet_layout.png`, `inmp441_wiring_pi3bplus.png`, `door_sensor_wiring.png`, `button_wiring.png`, `max98357a_wiring_pi3bplus.png`).
@@ -170,7 +170,7 @@ Broken or unfinished:
 1. **Camera**: no picture on the 3B+ until the 15-pin ribbon cable arrives. The status light is therefore not monitored right now and the monitor keeps sending `CAMERA_ERROR` and `camstuck` alerts.
 2. **Beep detector not calibrated for the INMP441.** With the quiet microphone, false beeps of loudness 4 to 16 were logged. `audio.min_rms` was set to 30 as a stopgap; commit `ce3e186` added the absolute minimum to the numpy path. Next step: run `beepcal.py --device plughw:CARD=sndrpigooglevoi,DEV=0` for about 40 minutes next to the AED while it chirps, then `--write`.
 3. **Button**: wired, `pinctrl` test not yet reported, no software.
-4. **Door sensor, speaker and amplifier, call feature (baresip), false-alarm button, maintenance log**: not built.
+4. **Door sensor: built in 4.4.0** (reed switch on GPIO17 and GND; `pinctrl` polling, debounce, events, left-open warning, Cabinet card, Settings section; switch tested on the bench, enable with `door.enabled`). **Speaker and amplifier, call feature (baresip), false-alarm button, maintenance log**: not built.
 5. **Storage failure on 2026-11-19:** the SD card of the 3B+ died (no boot on a 3B+ or a Zero W; only its boot partition could be read). The Pi was rebuilt on a USB pen drive (Pi 3B+ can boot from USB; Raspberry Pi OS Lite 32-bit, Debian 13). The settings and history were not backed up off the Pi, which is why `backup.sh` and `restore.sh` now exist. For the cabinet use a high-endurance SD card or a USB SSD, and keep backups on the laptop.
 6. A notice may repeat in the log every 2 s (the `mic` notice flapped between set and cleared). Worth fixing.
 6. `loud_x` and `min_rms` logic for different microphones needs a per-microphone calibration step documented.

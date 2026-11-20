@@ -15,7 +15,7 @@
 4. User accounts, roles, audit log, optional two-factor login
 5. Signed updates, staged rollout, rollback
 6. Emergency call button: baresip, per-cabinet call list, call log
-7. Door sensor code (GPIO17) and the Cabinet card
+7. ~~Door sensor code (GPIO17) and the Cabinet card~~ (done in 4.4.0)
 8. Alert escalation and acknowledgement
 9. False-alarm button and weekly false-alarm rate
 10. Maintenance log and "due soon" list

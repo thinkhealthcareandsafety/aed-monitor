@@ -2,6 +2,9 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## 4.4.0 (2026-11-20)
+- **Door sensor:** magnetic reed switch on GPIO17 (pin 11) and GND (pin 9). Read with `pinctrl` (no extra package), debounced (2 reads, about 1 s), events "Door opened / Door closed" in the log, warning and alert when the door stays open longer than `door.open_alert_minutes` (default 5). Cabinet card on the Overview shows door closed or open (with the time of the last opening). New Settings section "Door sensor" (`door.enabled`, `door.gpio`, `door.open_alert_minutes`, `door.invert` for a normally-open switch). Tests: `python3 -m unittest tests.test_door -v`.
+
 ## Unreleased
 - `backup.sh` and `restore.sh`: one file with settings, history database (consistent copy), snapshots, Wi-Fi networks and boot config; restore on a new Pi in one command. Tested end to end.
 - `install-pi.sh`: new options `--i2s-mic` (INMP441 boot config and first settings), `--daily-backup` (nightly timer, newest 7 kept); a `--background` mode was tried and removed because sudo cannot use the password in a background job (re-running the installer is safe instead); sound cards addressed by name in the hints.

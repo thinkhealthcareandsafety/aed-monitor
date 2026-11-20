@@ -24,4 +24,4 @@ Soldering: header pins on the INMP441 and the amplifier; wires to the button lug
 
 Microphone status (2026-11): the INMP441 works on the Pi 3B+ (overlay `googlevoicehat-soundcard`, card `sndrpigooglevoi`, left channel). Its solder joints must be separate (no bridges). The monitor uses `audio.device = plughw:CARD=sndrpigooglevoi,DEV=0`; the detector needs recalibration for this microphone (`beepcal.py`).
 
-The call button, speaker and door sensor are planned and not yet in the code.
+The door sensor is working (hardware tested 2026-11-20, software in 4.4.0). The call button and the speaker are planned and not yet in the code.
