@@ -33,7 +33,7 @@ function statusBars(c,rows,b,t0,t1){const k=cx(c);if(!k)return;hook(c);const{g,W
  rows.forEach(r=>{g.fillStyle=cssv(col[lvlOf(r[1])]);g.fillRect(X(r[0]),4,bw+.6,H-24)});
  g.font='11px system-ui,sans-serif';g.fillStyle=cssv('--muted');g.textAlign='center';g.textBaseline='top';for(let i=0;i<=4;i++){const t=t0+(t1-t0)*i/4;g.fillText(axisTime(t,t1-t0),Math.min(Math.max(X(t),L+16),W-R-16),H-16)}
  c._tip=mx=>{const t=t0+(mx-L)/pw*(t1-t0);const r=rows.find(r=>t>=r[0]&&t<r[0]+b);if(!r)return null;return{x:X(r[0])+bw/2,html:'<div class="muted">'+dtf(r[0],{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+dur(b)+'</div><b>'+esc(titleOf(r[1]))+'</b><br>'+Math.round(100*r[3]/r[2])+'% ready'}}}
-function drawStrip(){if(!S)return;const c=$('strip'),k=cx(c);if(!k)return;const{g,W,H}=k,n=S.live.length,w=W/n;const col={G:'#22c55e',R:'#ef4444',U:'#a855f7',g:'#86efac',r:'#fca5a5',D:'#3a414c',W:'#e5e7eb',N:'transparent'};
+function drawStrip(){if(!S)return;const c=$('strip'),k=cx(c);if(!k)return;const{g,W,H}=k,n=S.live.length,w=W/n;const col={G:'#2DD4A0',R:'#E5484D',U:'#A78BFA',g:'#9FE8CF',r:'#F4A6A8',D:'#4A5568',W:'#e5e7eb',N:'transparent'};
  for(let i=0;i<n;i++){g.fillStyle=col[S.live[i]];g.fillRect(i*w,4,Math.ceil(w),H-8)}}
 let DAY=null;
 async function loadDay(){if(tab!=='overview')return;try{const T=await api('/api/trends?hours=24');DAY=T;drawDay()}catch(e){}clearTimeout(loadDay.h);loadDay.h=setTimeout(loadDay,60000)}
