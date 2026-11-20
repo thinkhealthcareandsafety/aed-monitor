@@ -142,6 +142,8 @@ Events (status changes, door opened, alerts sent) can be sent in small batches t
 Tables to start with: **companies, sites, devices** (one per box, with its key and version), **heartbeats** (latest state plus a short history), **events**, **expiry_items** (pads and battery dates), **alerts** (with who acknowledged and a "false alarm" flag), **maintenance** (tasks and who did them), **call_lists**, **users and roles**, **audit_log**. The detailed list is in `docs/central-system.md`.
 
 ### 6.5 How a new cabinet joins (provisioning)
+
+**First version exists:** the folder `provision/` (see `provision/README.md`). A new drive written with plain Raspberry Pi OS Lite gets one folder copied onto it; on its first start the Pi names itself, downloads the program, installs everything and joins Tailscale. Its logic is tested; it has **not yet been run on a real Pi**, and the Windows helper has never run. The steps below are what the finished system should do.
 1. Flash the standard Pi image and run the installer (`install-pi.sh`).
 2. The box registers itself in the centre with a **one-time code** and receives its own **secret key** and device ID.
 3. Someone enters the cabinet's site, address and pads and battery dates (or scans a QR code on the cabinet).
@@ -184,7 +186,7 @@ Each task says what "done" means. Effort is a rough guess: S about days, M about
 
 **Phase 3: make it easy to run 100+**
 
-8. **Provisioning**: one-time code, automatic registration, optional QR code per cabinet (M).
+8. **Provisioning**: one-time code, automatic registration, optional QR code per cabinet (M). *Start from `provision/`:* test it on a real Pi, then replace the shared download key and Tailscale key with a one-time enrollment code from the centre, and build a ready-made Pi image automatically on GitHub (Actions) so a new Pi is "write one image, power on".
 9. **Staged, signed updates with rollback** (L).
 10. **Expiry and maintenance**: due-soon lists across all cabinets, maintenance log, reports (M).
 11. **Monitoring of the centre itself**: it needs its own alive-check and backups (S to M).
@@ -297,6 +299,7 @@ Wiring pictures are in `docs/img/`.
 | `ui/`, `dashboard.html` | The box dashboard (styles and scripts) |
 | `beepcal.py`, `beepwatch.py`, `beepreport.py`, `camtest.py` | Calibration and test tools |
 | `install-pi.sh`, `backup.sh`, `restore.sh`, `secure-access.sh`, `pi-files/` | Setting up and looking after a box |
+| `provision/` | The automatic new-Pi kit (first version) and its guide |
 
 ---
 

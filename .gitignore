@@ -5,3 +5,9 @@ data/
 run.log
 __pycache__/
 *.pyc
+
+# New-Pi kit: your own copy with keys and Wi-Fi passwords never goes into GitHub
+provision/my-kit/
+provision/my-kit-keys/
+provision/kit/aed-kit/deploy_key
+*.key

@@ -40,6 +40,7 @@ GitHub: `thinkhealthcareandsafety/aed-monitor` (private), branch `main`. Work is
 | `camtest.py` | Standalone live camera test with a control panel (MJPEG over HTTP). |
 | `install-pi.sh` | One-time Pi setup: packages, systemd drop-ins from `pi-files/`, CPU limit by core count, Wi-Fi watchdog, monitor service, setup mode. Options `--power-guard`, `--hardware-watchdog`, `--no-apt`, `--dry-run`. |
 | `backup.sh`, `restore.sh` | Backup of everything not in GitHub (settings, database, snapshots, Wi-Fi, boot config) and restore on a new Pi. `install-pi.sh --daily-backup` adds a nightly timer. |
+| `provision/`, `tests/test_firstboot.sh` | Automatic new-Pi kit: `kit/user-data` + `kit/network-config` (cloud-init), `kit/aed-kit/aed-firstboot.sh` (names the Pi `aed-<serial6>`, downloads the program with a read-only deploy key, runs `install-pi.sh`, joins Tailscale, strips secrets, writes `STATUS.txt`, reboots), `aed-provision.json`, Windows helper `aed-kit.ps1`. Logic tested (31 checks); full flow and the PowerShell script not yet run on hardware. |
 | `secure-access.sh` | `on` / `off` / `status`: serve the dashboard only through Tailscale HTTPS (sets `web.host` to `127.0.0.1`). |
 | `pi-files/` | Pi-only system files (service drop-ins `priority.conf`, `network-first.conf`, journald, Wi-Fi watchdog service and timer, hardware watchdog config). |
 | `aedmon_config.example.json` | Setting names without secrets. |

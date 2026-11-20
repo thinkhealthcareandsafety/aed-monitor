@@ -1,0 +1,16 @@
+# AED Monitor: network of a new Pi. Ethernet works with no settings; Wi-Fi needs the lines below.
+# "aed-kit.ps1 init" fills in the REPLACE_ values. Remove the wifis block if the Pi only uses a cable.
+network:
+  version: 2
+  ethernets:
+    eth0:
+      dhcp4: true
+      optional: true
+  wifis:
+    wlan0:
+      dhcp4: true
+      optional: true
+      regulatory-domain: REPLACE_COUNTRY
+      access-points:
+        "REPLACE_WIFI_NAME":
+          password: "REPLACE_WIFI_PASSWORD"

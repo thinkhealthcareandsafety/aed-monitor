@@ -1,0 +1,19 @@
+#cloud-config
+# AED Monitor: automatic set-up of a new Raspberry Pi (Raspberry Pi OS Trixie, started by cloud-init on the first boot).
+# Normally you do not edit this by hand: "aed-kit.ps1 init" fills in the two REPLACE_ lines.
+manage_etc_hosts: true
+hostname: aed-new
+timezone: REPLACE_TIMEZONE
+enable_ssh: true
+ssh_pwauth: false
+users:
+  - name: aed
+    gecos: AED Monitor
+    groups: [sudo, video, audio, plugdev, netdev]
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - REPLACE_SSH_PUBLIC_KEY
+runcmd:
+  - [ bash, /boot/firmware/aed-kit/aed-firstboot.sh ]

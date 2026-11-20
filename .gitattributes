@@ -1,0 +1,4 @@
+# Shell scripts and the Pi boot files must keep Unix line endings (a Windows checkout would break them on the Pi)
+*.sh text eol=lf
+provision/kit/user-data text eol=lf
+provision/kit/network-config text eol=lf

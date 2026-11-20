@@ -301,6 +301,20 @@ The WhatsApp channel is built for CallMeBot only. Anantya AI is not connected ye
 
 Load below 1 is good, above 2 is overloaded on a 1-core Pi Zero W. A Pi Zero 2 W (4 cores, same camera cable) is the real fix: estimate 15 to 30% of its total capacity instead of 100%.
 
+## 13a. New Pi automatically (PC, Windows PowerShell)
+
+Full guide: `provision/README.md`. Order: write Raspberry Pi OS Lite (32-bit) to the drive, copy the kit, plug into the Pi, wait about 10 minutes.
+
+| What | Command (PowerShell, folder `provision`) |
+|---|---|
+| Once: make your kit (keys, Wi-Fi, site) | `.\aed-kit.ps1 init` |
+| For every new drive (after the base system is written) | `.\aed-kit.ps1 copy` |
+| Same, naming the drive yourself | `.\aed-kit.ps1 copy -Drive E:` |
+| Check the script for typing mistakes | `$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\aed-kit.ps1",[ref]$t,[ref]$e); if($e.Count){$e}else{"syntax OK"}` |
+| Test the first-start logic (any Linux or the Pi) | `bash tests/test_firstboot.sh` |
+| See what the Pi would do, changing nothing (on the Pi) | `sudo bash /boot/firmware/aed-kit/aed-firstboot.sh --dry-run` |
+| Result of a first start (on the PC, drive plugged in) | open `aed-kit\STATUS.txt` and `aed-kit\firstboot.log` on the drive |
+
 ## 13b. Door sensor (reed switch) (PI)
 
 Wiring: one wire to pin 11 (GPIO17), the other to pin 9 (GND), normally-closed switch. Diagram: `docs/img/door_sensor_wiring.png`.

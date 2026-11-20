@@ -1,0 +1,16 @@
+{
+  "user": "aed",
+  "hostname_prefix": "aed",
+  "site": {"name": "AED 1", "location": ""},
+  "repo": "git@github.com:thinkhealthcareandsafety/aed-monitor.git",
+  "branch": "main",
+  "options": {
+    "i2s_mic": true,
+    "daily_backup": true,
+    "hardware_watchdog": false,
+    "power_guard": false,
+    "secure_access": false
+  },
+  "tailscale": {"authkey": ""},
+  "central": {"url": "", "enrollment_token": ""}
+}

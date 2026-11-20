@@ -22,3 +22,4 @@
 11. Automated tests saved in the repo (detector, server, UI) and a 10-site simulation
 12. Installation guide, service manual, privacy note, legal review (India, Malaysia)
 13. Support tools: remote logs, runbook, monitoring of the central system
+14. Test and finish the automatic new-Pi kit (`provision/`), then a ready-made image built by GitHub Actions and one-time enrollment instead of shared keys
