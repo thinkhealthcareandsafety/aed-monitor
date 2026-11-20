@@ -30,7 +30,7 @@ GitHub: `thinkhealthcareandsafety/aed-monitor` (private), branch `main`. Work is
 
 | Path | What it is |
 |---|---|
-| `aedmon.py` (about 3250 lines) | The whole monitor and the web server (Python standard library, plus Pillow, optional numpy). Version in `VERSION`. |
+| `aedmon.py` (about 3,550 lines) | The whole monitor and the web server (Python standard library, plus Pillow, optional numpy). Version in `VERSION`. |
 | `dashboard.html` | Dashboard markup only. Loads `ui/app.css` and 10 scripts from `ui/js/`. |
 | `ui/app.css`, `ui/js/*.js` | Dashboard styles and modules (core, overview, charts, camera, trends, system, events, snapshots, settings, boot). Classic scripts sharing one global scope, `"use strict"` in each. Served by the `/ui/` route (only `.css` and `.js`, path whitelist). |
 | `aed_setup.py` | Wi-Fi setup mode (hotspot `AED-Setup`) for a Pi with no network. |
@@ -164,9 +164,9 @@ Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.de
 
 ---
 
-## 9. Current status (2026-11-18)
+## 9. Current status (2026-11-20)
 
-Working: monitor running on the 3B+, dashboard reachable over Tailscale HTTPS, INMP441 microphone recording and detecting sound, alerts reaching WhatsApp, expiry tracking, new Defibtech handling (double blink, chirp window), docs on GitHub.
+Working: monitor running on the 3B+ (booted from a USB pen drive after the SD card died; this Pi is `aedpi-1` in Tailscale because the old `aedpi` entry still exists and should be removed in the Tailscale admin page), door sensor (reed switch, 4.4.0 code merged into 4.6.0), dashboard reachable over Tailscale HTTPS, INMP441 microphone recording and detecting sound, alerts reaching WhatsApp, expiry tracking, new Defibtech handling (double blink, chirp window), docs on GitHub.
 
 Broken or unfinished:
 1. **Camera**: no picture on the 3B+ until the 15-pin ribbon cable arrives. The status light is therefore not monitored right now and the monitor keeps sending `CAMERA_ERROR` and `camstuck` alerts.

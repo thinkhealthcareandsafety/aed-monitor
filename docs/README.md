@@ -2,6 +2,7 @@
 
 | File | What is in it |
 |---|---|
+| [PROJECT_CONTEXT.pdf](PROJECT_CONTEXT.pdf) | PDF copy of the project context (rebuild when the markdown changes) |
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | **Start here for an AI or a new developer**: the whole system in one file |
 | [RESEARCH_REPORT.pdf](RESEARCH_REPORT.pdf) | The same research report as a PDF (15 pages) for sharing; rebuilt from the markdown when it changes |
 | [HANDOVER.md](HANDOVER.md) / [HANDOVER.pdf](HANDOVER.pdf) | **For the software team**: goal, what we built, what is missing, and the tasks to connect 100+ cabinets, in simple language |
