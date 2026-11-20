@@ -44,6 +44,7 @@ GitHub: `thinkhealthcareandsafety/aed-monitor` (private), branch `main`. Work is
 | `pi-files/` | Pi-only system files (service drop-ins `priority.conf`, `network-first.conf`, journald, Wi-Fi watchdog service and timer, hardware watchdog config). |
 | `aedmon_config.example.json` | Setting names without secrets. |
 | `README.md`, `COMMANDS.md` | User docs. `COMMANDS.md` lists every command and where it runs. |
+| `docs/HANDOVER.md` (and `.pdf`) | Plain-language handover for the software team: goal, what exists, what is missing, tasks to connect 100+ cabinets |
 | `CHANGELOG.md`, `docs/` | Changelog; decisions, roadmap, hardware, Defibtech signals, central-system design, security, and this file. Wiring pictures in `docs/img/`. |
 
 Git-ignored runtime files: `aedmon_config.json` (settings and secrets, mode 0600), `data/` (SQLite database `aedmon.db`, `snapshots/`, logs, `dashboard.json`, `dashboard.state`, `expiry_state.json`), `run.log`.

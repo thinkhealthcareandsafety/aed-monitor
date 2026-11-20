@@ -4,6 +4,7 @@
 |---|---|
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | **Start here for an AI or a new developer**: the whole system in one file |
 | [RESEARCH_REPORT.pdf](RESEARCH_REPORT.pdf) | The same research report as a PDF (15 pages) for sharing; rebuilt from the markdown when it changes |
+| [HANDOVER.md](HANDOVER.md) / [HANDOVER.pdf](HANDOVER.pdf) | **For the software team**: goal, what we built, what is missing, and the tasks to connect 100+ cabinets, in simple language |
 | [RESEARCH_REPORT.md](RESEARCH_REPORT.md) | **Research report**: goal, design, decisions, what we built, test evidence, problems, current status, step-by-step plan, risks, cost |
 | [../README.md](../README.md) | What the project is and how to start |
 | [../COMMANDS.md](../COMMANDS.md) | Every command, and where it runs (Pi or laptop) |
