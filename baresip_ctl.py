@@ -81,6 +81,10 @@ class Baresip:
                 return reply
         return reply
 
+    def wait(self, seconds):
+        """Listen for `seconds` without sending anything; events are kept (see take_events)."""
+        self._pump(seconds)
+
     def command(self, name, params="", wait=3):
         msg = {"command": name}
         if params:

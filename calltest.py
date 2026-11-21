@@ -30,17 +30,17 @@ def main(argv):
         print("dial:", c.dial(argv[1]), flush=True)
         end = time.time() + secs
         while time.time() < end:
-            c.command("listcalls", 1)
+            c.wait(1)
             show(c)
         print("hangup:", c.hangup())
-        c.command("listcalls", 1)
+        c.wait(1)
         show(c)
         return 0
     secs = int(argv[1]) if len(argv) > 1 else 45
     print("Waiting %d s for a call. Call this account now." % secs, flush=True)
     end, answered_at = time.time() + secs, None
     while time.time() < end:
-        c.command("listcalls", 1)
+        c.wait(1)
         for e in c.take_events():
             print(time.strftime("%H:%M:%S"), e.get("type"), e.get("param", ""), flush=True)
             if e.get("type") == "CALL_INCOMING" and answered_at is None:

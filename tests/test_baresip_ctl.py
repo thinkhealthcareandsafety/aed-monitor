@@ -71,5 +71,13 @@ class Dial(unittest.TestCase):
         self.assertEqual(b.take_events()[0]["type"], "CALL_RINGING")
 
 
+class Wait(unittest.TestCase):
+    def test_wait_keeps_events_and_sends_nothing(self):
+        b, s = make([ns({"event": True, "type": "CALL_INCOMING", "param": "x"})])
+        b.wait(1)
+        self.assertEqual(s.sent, [])
+        self.assertEqual(b.take_events()[0]["type"], "CALL_INCOMING")
+
+
 if __name__ == "__main__":
     unittest.main()
