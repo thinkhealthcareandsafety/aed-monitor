@@ -161,6 +161,7 @@ RANGES = {
     "storage.max_snapshots": (10, 20000),
     "door.gpio": (2, 27), "door.open_alert_minutes": (1, 1440),
 }
+TEMP_DEFAULT_PASSWORD = "pi@1122"   # temporary default for new units; replace with --set-password
 SECRET_KEYS = {"token", "apikey", "password"}
 SECRET_MASK = "__set__"
 
@@ -3515,6 +3516,10 @@ def main():
             os.execv(sys.executable, [sys.executable] + sys.argv)
         raise
     if not mon.cfg["web"]["password"]:
+        # TEMPORARY owner decision (2026-11-21): same first-start password on every unit until --set-password exists.
+        mon.cfg["web"]["password"] = TEMP_DEFAULT_PASSWORD
+        print("\n  Dashboard password set to the temporary default (change it soon).\n", flush=True)
+    if False:
         alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
         mon.cfg["web"]["password"] = "-".join("".join(secrets.choice(alphabet) for _ in range(4))
                                               for _ in range(3))
