@@ -11,3 +11,7 @@ provision/my-kit/
 provision/my-kit-keys/
 provision/kit/aed-kit/deploy_key
 *.key
+
+# Private notes with passwords (keep them in a password manager, never in git)
+docs/*.local.md
+CREDENTIALS*

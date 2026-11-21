@@ -45,6 +45,7 @@ GitHub: `thinkhealthcareandsafety/aed-monitor` (private), branch `main`. Work is
 | `pi-files/` | Pi-only system files (service drop-ins `priority.conf`, `network-first.conf`, journald, Wi-Fi watchdog service and timer, hardware watchdog config). |
 | `aedmon_config.example.json` | Setting names without secrets. |
 | `README.md`, `COMMANDS.md` | User docs. `COMMANDS.md` lists every command and where it runs. |
+| `docs/GETTING_STARTED.md` (and `.pdf`) | Step by step for a new teammate: access, Tailscale, SSH login, dashboard, daily commands, fixes. Passwords are deliberately NOT in it. |
 | `docs/HANDOVER.md` (and `.pdf`) | Plain-language handover for the software team: goal, what exists, what is missing, tasks to connect 100+ cabinets |
 | `CHANGELOG.md`, `docs/` | Changelog; decisions, roadmap, hardware, Defibtech signals, central-system design, security, and this file. Wiring pictures in `docs/img/`. |
 

@@ -286,6 +286,7 @@ Wiring pictures are in `docs/img/`.
 
 | File | What it is |
 |---|---|
+| `docs/GETTING_STARTED.md` | Step by step for a new teammate: tools, GitHub, Tailscale, SSH login, dashboard, daily commands, fixes |
 | `docs/HANDOVER.md` (this file) | The overview for the software team |
 | `docs/PROJECT_CONTEXT.md` | Technical map of the code, settings, API, commands, rules for working with the owner |
 | `docs/RESEARCH_REPORT.md` and `.pdf` | The story: goal, design, evidence, problems, plan, cost |
