@@ -118,54 +118,39 @@ fi
 if [ "$SHARED" = 1 ]; then
   say "3b. Shared microphone (~/.asoundrc)"
   AR="${ASOUNDRC:-$HOME/.asoundrc}"
-  if [ "$DRY" = 1 ]; then echo "  [dry-run] write $AR with aedmic (for the monitor) and aedmic_call (gain $GAIN, for calls)"
+  if [ "$DRY" = 1 ]; then echo "  [dry-run] write $AR with a louder microphone for calls (aedmic_call, gain $GAIN)"
   else
     if [ -f "$AR" ] && ! grep -q "AED monitor shared microphone" "$AR"; then cp "$AR" "$AR.bak"; echo "  your old $AR is kept as $AR.bak"; fi
-    python3 - "$AR" "$GAIN" <<'PY'
+    HINT="$(python3 - "$AR" "$GAIN" <<'PY'
 import re, sys
 path, gain = sys.argv[1], sys.argv[2]
 begin = "# --- AED monitor shared microphone (begin) ---"
 end = "# --- AED monitor shared microphone (end) ---"
-block = """%(begin)s
-# The I2S microphone (INMP441) only runs at 48000 Hz, 2 channels, 32 bit, and only the LEFT channel has sound.
-# dsnoop lets several programs listen at once. aedmic: for the monitor (same level as before).
-# aedmic_call: for calls: the left channel alone, %(gain)s times louder.
-pcm.aedmic_raw {
-    type dsnoop
-    ipc_key 5978293
-    ipc_perm 0666
-    slave {
-        pcm "hw:CARD=sndrpigooglevoi,DEV=0"
-        channels 2
-        rate 48000
-        format S32_LE
-        period_size 1024
-        buffer_size 8192
-    }
-}
-pcm.aedmic {
-    type plug
-    slave.pcm "aedmic_raw"
-}
-pcm.aedmic_call {
-    type plug
-    slave.pcm {
-        type route
-        slave.pcm "aedmic_raw"
-        slave.channels 2
-        ttable.0.0 %(gain)s
-    }
-}
-%(end)s
-""" % {"begin": begin, "end": end, "gain": gain}
 try:
     old = open(path).read()
 except OSError:
     old = ""
 old = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", old, flags=re.S)
-open(path, "w").write((old.rstrip("\n") + "\n\n" if old.strip() else "") + block)
+# Only ONE dsnoop may open the I2S card. If the file already has one called mic_shared, build on it
+# (the monitor keeps using its own mic_plug, nothing changes for it); otherwise write the base too.
+have = re.search(r"^\s*pcm\.mic_shared\b", old, re.M) is not None
+base = "mic_shared" if have else "aedmic_raw"
+lines = [begin,
+         "# The I2S microphone (INMP441) only runs at 48000 Hz, 2 channels, 32 bit, and only the LEFT channel has sound.",
+         "# aedmic_call is for calls: the left channel alone, %s times louder. The monitor does not use it." % gain]
+if not have:
+    lines += ["# aedmic: for the monitor (same level as plughw).",
+              "pcm.aedmic_raw {", "    type dsnoop", "    ipc_key 5978293", "    ipc_perm 0666", "    slave {",
+              '        pcm "hw:CARD=sndrpigooglevoi,DEV=0"', "        channels 2", "        rate 48000",
+              "        format S32_LE", "        period_size 1024", "        buffer_size 8192", "    }", "}",
+              "pcm.aedmic {", "    type plug", '    slave.pcm "aedmic_raw"', "}"]
+lines += ["pcm.aedmic_call {", "    type plug", "    slave.pcm {", "        type route",
+          '        slave.pcm "%s"' % base, "        slave.channels 2", "        ttable.0.0 %s" % gain, "    }", "}", end, ""]
+open(path, "w").write((old.rstrip("\n") + "\n\n" if old.strip() else "") + "\n".join(lines))
+print("MONITOR_DEVICE=" + ("mic_plug" if have else "aedmic"))
 PY
-    echo "  written. The monitor should use  audio.device = aedmic ;  calls use aedmic_call (gain $GAIN)"
+)"
+    echo "  written: calls use aedmic_call (gain $GAIN). The monitor keeps using: ${HINT#MONITOR_DEVICE=}"
   fi
 fi
 
