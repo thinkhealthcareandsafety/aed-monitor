@@ -11,6 +11,7 @@
 #   --no-apt              skip installing packages
 #   --i2s-mic             set up the INMP441 I2S microphone (boot config; settings only if you have none yet)
 #   --daily-backup        install a daily backup timer (backup.sh, newest 7 kept in ~/aed-backups)
+#   --calls               set up the call system: baresip as a service (runs ./setup-calls.sh; the SIP login is entered with ./set-sip-account.sh)
 #   --dry-run             only show what would be done
 #
 # It is safe to run again: if your SSH window drops, log in and run it again (add --no-apt once the packages are in).
@@ -22,7 +23,7 @@
 set -e
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0
+DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0; CALLS=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
@@ -31,6 +32,7 @@ for a in "$@"; do
     --no-apt) APT=0 ;;
     --i2s-mic) I2S=1 ;;
     --daily-backup) DBK=1 ;;
+    --calls) CALLS=1 ;;
     -h|--help) sed -n '2,/^set -e/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "Unknown option: $a (try --help)"; exit 1 ;;
   esac
@@ -131,6 +133,12 @@ if [ "$DBK" = 1 ]; then
   run sudo systemctl daemon-reload
   run sudo systemctl enable --now aed-backup.timer
   echo "  a backup is made every night at about 03:30 in ~/aed-backups. Copy them to your laptop too (see COMMANDS.md)."
+fi
+
+if [ "$CALLS" = 1 ]; then
+  say "3f. Call system (baresip)"
+  EXTRA=""; [ "$APT" = 0 ] && EXTRA="--no-apt"; [ "$DRY" = 1 ] && EXTRA="$EXTRA --dry-run"
+  ./setup-calls.sh $EXTRA
 fi
 
 say "4. Helpers (journal, Wi-Fi watchdog timer)"

@@ -23,9 +23,15 @@ emergency number first. Never test with an emergency number.
 ## Still open
 1. **Sound in the call.** Right after the call is answered baresip closed the call ("Function not implemented") on every try with the I2S card as speaker and as microphone. Test pending: `audio_player alsa,null` (throws the sound away) with the real microphone, to prove that playing sound to the voice-hat card is the problem. The speaker and the MAX98357A amplifier are not fitted yet.
 2. **Sharing the microphone.** The monitor holds the INMP441 microphone with `arecord`, so a call cannot open it at the same time. Planned: an ALSA `dsnoop` device on the voice-hat card for both, or stop and restart the beep listener around a call.
-3. **baresip as a service** on the unit (systemd, with the proven settings above), and a step in `install-pi.sh`.
+3. ~~baresip as a service~~ done: `./setup-calls.sh` installs baresip, patches `~/.baresip/config` with the settings above (idempotent, original kept as `config.orig`) and installs the service `aed-baresip` (also `./install-pi.sh --calls`). The SIP login is entered with `./set-sip-account.sh` (hidden password, mode 600, never in git, rejects passwords with `; < > "` or spaces). Not yet run on the real Pi.
 4. **Calling a real mobile number** needs a SIP provider or the company phone system (owner decision). Incoming calls from a phone on IPv6 are refused by the IPv4-only unit; not needed for the button.
 5. **Button wiring test** on the real Pi (the Calls page shows "Button PRESSED / released" live once the call button is switched on).
+
+## Setting up a unit
+1. `cd ~/aed-monitor && git pull && ./setup-calls.sh` (add `--iface wlan0` to force the interface, `--null-player` for a unit with no speaker once that test passes)
+2. `./set-sip-account.sh` (user name, server, password)
+3. Dashboard, Calls page: add contacts, switch the call button on, save.
+4. Check: `systemctl is-active aed-baresip`, then `python3 calltest.py dial sip:SOMEONE@HOST 20`.
 
 ## Tests
 `python3 -m unittest tests.test_callmgr tests.test_callflow tests.test_baresip_ctl tests.test_call_integration -v`
