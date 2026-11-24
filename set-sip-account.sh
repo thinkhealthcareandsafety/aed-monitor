@@ -2,7 +2,7 @@
 # Enter the SIP account for the call button. The password is typed hidden and is only written to
 # ~/.baresip/accounts (mode 600) on this unit. It is never stored in GitHub and never printed.
 #
-#   ./set-sip-account.sh               ask for user name, server (default sip.linphone.org) and password
+#   ./set-sip-account.sh               ask for user name, server (default sip.linphone.org), transport (default udp) and password
 #   ./set-sip-account.sh --no-restart  only write the file
 set -e
 cd "$(dirname "$0")"
@@ -14,14 +14,17 @@ BDIR="${BARESIP_DIR:-$HOME/.baresip}"
 read -rp "SIP user name (for example aedpi01): " U
 read -rp "SIP server [sip.linphone.org]: " DOM
 DOM="${DOM:-sip.linphone.org}"
+read -rp "Transport, udp or tls [udp]: " TP
+TP="${TP:-udp}"
 read -rsp "SIP password (typing is hidden): " P; echo
 if ! [[ "$U" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "The user name may only have letters, digits . _ -"; exit 1; fi
 if ! [[ "$DOM" =~ ^[A-Za-z0-9.-]+$ ]]; then echo "The server name looks wrong."; exit 1; fi
+if [ "$TP" != "udp" ] && [ "$TP" != "tls" ] && [ "$TP" != "tcp" ]; then echo "Transport must be udp, tls or tcp."; exit 1; fi
 if [ -z "$P" ] || [[ "$P" =~ [\;\<\>\"\\[:space:]] ]]; then
   echo "The password is empty or has a space or one of ; < > \" \\ . Change the password on the provider's site to one without them."; exit 1
 fi
 umask 077
-printf '<sip:%s@%s>;auth_pass=%s;mediaenc=srtp-mand\n' "$U" "$DOM" "$P" > "$BDIR/accounts"
+printf '<sip:%s@%s;transport=%s>;auth_pass=%s;mediaenc=srtp-mand\n' "$U" "$DOM" "$TP" "$P" > "$BDIR/accounts"
 chmod 600 "$BDIR/accounts"
 unset P
 echo "Saved to $BDIR/accounts (mode 600)."
