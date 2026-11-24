@@ -5,7 +5,7 @@ const HIST={cpu:[],temp:[],mem:[],load:[],fps:[],wifi:[]};let failures=0,lastOk=
 async function poll(){
  try{const wasOff=failures>0;S=await api('/api/state');failures=0;lastOk=Date.now();$('conn').className='pill';$('conn').lastChild.textContent=S.demo?'Live (demo)':'Live';$('offline').classList.add('hidden');if(wasOff)announce('Back online.');pageOK('overview');render();}
  catch(e){failures++;$('conn').className='pill off';$('conn').lastChild.textContent='Offline';$('offline').classList.remove('hidden');$('offtext').textContent='Offline: cannot reach the monitor. '+(lastOk?'Showing data from '+new Date(lastOk).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.':'No data has loaded yet.');if(failures===1)announce('Dashboard offline. Cannot reach the monitor.');
-  $('hero').className='card hero critical';$('htitle').textContent='Dashboard offline';$('hdetail').textContent='Cannot reach the monitor. It may be restarting, switched off, or the network is down.';
+  renderFleet();$('hero').className='card hero critical';$('htitle').textContent='Dashboard offline';$('hdetail').textContent='Cannot reach the monitor. It may be restarting, switched off, or the network is down.';
   $('hhelp').textContent=failures>3?'On the Pi, check:  systemctl status aed-monitor':'';}
  setTimeout(poll,document.hidden?15000:PREF.refresh*1000);}
 function push(k,v){if(v==null)return;const a=HIST[k];a.push(v);if(a.length>90)a.shift()}
@@ -16,7 +16,7 @@ $('kpis').innerHTML=KPIS.map(k=>'<div class="kpi" id="k-'+k[0]+'"><div class="kt
 const thr=(v,w,c)=>v==null?'':v>=c?'critical':v>=w?'warning':'ok';
 function render(){
  const sy=S.sys||{},sd=S.system||{};
- $('site').textContent=S.site.name+(S.site.location?' · '+S.site.location:'');$('ver').textContent='Version '+S.version;
+ $('site').textContent=S.site.name;$('cabsw').title=S.site.name+(S.site.location?' · '+S.site.location:'');$('ver').textContent='Version '+S.version;renderFleet();
  $('hero').className='card hero '+S.level;$('lampic').innerHTML='<svg viewBox="0 0 24 24">'+ICONS[{ok:'check',warning:'alert',critical:'alert',info:'activity'}[S.level]]+'</svg>';
  $('htitle').textContent=S.title;$('hdetail').textContent=S.detail;$('hsub').textContent=(S.level==='ok'&&S.last_flash?'Verified '+dur(S.last_flash.ago)+' ago · ':'')+'in this status since '+tm(S.since)+' ('+dur(S.for)+')';$('hhelp').textContent=S.help||'';
  $('h-r24').textContent=pct(S.ready_24h);$('h-r7').textContent=pct(S.ready_7d);
@@ -48,6 +48,7 @@ function render(){
  $('vmsg').style.display=live&&noPic?'flex':'none';
  if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
  renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();renderForecast();
+ if(tab==='cabinets')renderCabinets();
  if(tab==='overview'){drawOverlay();drawStrip()}}
 $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
  if(e.target.id==='n-rs')restartMonitor()};
@@ -125,3 +126,10 @@ function renderForecast(){const f=S&&S.forecast;if(!f)return;
  else c.push(chip('Next chirp burst',b.overdue?'Overdue by '+dur(-b.eta):eta(b.eta),(b.eta>0?'about '+clock(b.eta)+' · ':'')+'every '+dur(b.interval)+(b.basis==='typical'?' (typical)':' (measured)'),b.overdue?'critical':'warning'));
  const hb=f.heartbeat;c.push(hb?chip('Next daily check message',eta(hb.eta),'around '+String(hb.hour).padStart(2,'0')+':00','info'):chip('Next daily check message','Off','set in Alert rules'));
  $('fcbar').innerHTML=c.join('');$('fc-basis').textContent='estimates'}
+
+/* ---------- fleet chips, cabinet switcher dot, menu badge ---------- */
+function fleetState(){if(failures>0||!S)return'offline';return S.level==='ok'?'ready':(S.level==='info'?'starting':'attention')}
+function renderFleet(){const f=fleetState(),n={ready:+(f==='ready'),attention:+(f==='attention'),offline:+(f==='offline')};
+ $('f-ready').firstChild.textContent=n.ready;$('f-att').firstChild.textContent=n.attention;$('f-off').firstChild.textContent=n.offline;
+ const lv=f==='offline'?'critical':S?S.level:'info';$('cabdot').className='sdot '+lv;
+ const nb=$('nb-overview'),bad=f==='attention'||f==='offline';nb.hidden=!bad;nb.className='nbadge '+(f==='offline'||(S&&S.level==='critical')?'critical':'warning');nb.innerHTML=bad?'<span class="sr">needs attention</span>':''}

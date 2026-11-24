@@ -45,5 +45,28 @@ class Targets(unittest.TestCase):
         self.assertEqual(len(bad), 3)
 
 
+class ConfigRules(unittest.TestCase):
+    """The settings code must drop emergency numbers from the saved call list."""
+
+    def test_call_list_cleaned_on_save(self):
+        import aedmon
+        c = aedmon.deep_merge(aedmon.DEFAULT_CONFIG, {"call": {"enabled": True, "ring_seconds": 999, "list": [
+            {"name": "Desk", "target": "sip:desk@company.example"}, {"name": "Police", "target": "100"},
+            {"name": "Short", "target": "1-1-2"}, {"name": "Mobile", "target": "+91 98765 43210"}]}})
+        self.assertEqual([x["name"] for x in c["call"]["list"]], ["Desk", "Mobile"])
+        self.assertEqual(c["call"]["ring_seconds"], 120)
+        self.assertTrue(c["call"]["enabled"])
+
+    def test_call_list_capped_and_default_empty(self):
+        import aedmon
+        self.assertEqual(aedmon.DEFAULT_CONFIG["call"]["list"], [])
+        many = [{"name": "C%d" % i, "target": "sip:c%d@x.org" % i} for i in range(25)]
+        self.assertEqual(len(aedmon.deep_merge(aedmon.DEFAULT_CONFIG, {"call": {"list": many}})["call"]["list"]), 10)
+
+    def test_bad_list_type_ignored(self):
+        import aedmon
+        self.assertEqual(aedmon.deep_merge(aedmon.DEFAULT_CONFIG, {"call": {"list": "112"}})["call"]["list"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

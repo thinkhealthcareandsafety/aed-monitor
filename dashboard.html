@@ -9,23 +9,48 @@
 <div id="offline" class="banner hidden" role="alert"><span id="offtext"></span></div>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
 <header class="top">
+ <button class="iconbtn" id="b-rail" aria-label="Collapse or expand the menu" aria-pressed="false" title="Collapse or expand the menu"><i class="ic" data-ic="menu"></i></button>
  <div class="brand"><img class="logo d" src="/ui/img/logo-ondark.png" alt="Think Health" width="100" height="30"><img class="logo l" src="/ui/img/logo-onlight.png" alt="" width="102" height="30"><span class="pname">AED Monitor</span></div>
- <div class="site" id="site"></div><div class="sp"></div>
+ <div class="cabsw-wrap">
+  <button class="cabsw" id="cabsw" aria-haspopup="true" aria-expanded="false" aria-controls="cabmenu"><i class="sdot" id="cabdot"></i><span class="cabname" id="site">Cabinet</span><i class="ic" data-ic="chevron" style="width:16px;height:16px"></i></button>
+  <div class="cabmenu hidden" id="cabmenu" role="group" aria-label="Choose a cabinet"></div>
+ </div>
+ <div class="fleet" id="fleet" role="group" aria-label="Fleet status"><span class="fchip ok" id="f-ready"><b>-</b> Ready</span><span class="fchip warning" id="f-att"><b>-</b> Attention</span><span class="fchip critical" id="f-off"><b>-</b> Offline</span></div>
+ <div class="sp"></div>
  <span class="pill warn hidden" id="dtimer"><i class="ic" data-ic="clock" style="width:14px;height:14px"></i><span id="dtext"></span><button class="btn sm" id="b-keep" style="margin-left:4px">Keep on</button></span>
  <span class="pill" id="conn"><i></i><span class="lbl">Connecting</span></span>
  <button class="iconbtn" id="b-theme" title="Light / dark / automatic" aria-label="Change theme"><i class="ic" data-ic="moon"></i></button>
 </header>
-<div class="shell">
+<div class="shell" id="shell">
 <nav class="side" id="tabs" aria-label="Sections">
- <button data-t="overview"><i class="ic" data-ic="grid"></i>Overview</button>
- <button data-t="trends"><i class="ic" data-ic="trend"></i>Trends</button>
- <button data-t="system"><i class="ic" data-ic="server"></i>System</button>
- <button data-t="events"><i class="ic" data-ic="list"></i>Events</button>
- <button data-t="snaps"><i class="ic" data-ic="image"></i>Snapshots</button>
- <button data-t="settings"><i class="ic" data-ic="sliders"></i>Settings</button>
+ <div class="gl">Fleet</div>
+ <button data-t="cabinets" title="Cabinets"><i class="ic" data-ic="cabinet"></i><span class="lb">Cabinets</span></button>
+ <div class="gl">Monitor</div>
+ <button data-t="overview" title="Overview"><i class="ic" data-ic="grid"></i><span class="lb">Overview</span><i class="nbadge" id="nb-overview" hidden></i></button>
+ <button data-t="events" title="Events"><i class="ic" data-ic="list"></i><span class="lb">Events</span></button>
+ <div class="gl">Operate</div>
+ <button data-t="calls" title="Calls"><i class="ic" data-ic="phone"></i><span class="lb">Calls</span></button>
+ <button class="morebtn" id="navmore" aria-expanded="false" aria-controls="sheet" title="More"><i class="ic" data-ic="more"></i><span class="lb">More</span></button>
+ <div class="sheet" id="sheet">
+  <div class="gl">Analyse and admin</div>
+  <button data-t="trends" title="Trends"><i class="ic" data-ic="trend"></i><span class="lb">Trends</span></button>
+  <button data-t="snaps" title="Snapshots"><i class="ic" data-ic="image"></i><span class="lb">Snapshots</span></button>
+  <button data-t="system" title="System"><i class="ic" data-ic="server"></i><span class="lb">System</span></button>
+  <button data-t="settings" title="Settings"><i class="ic" data-ic="sliders"></i><span class="lb">Settings</span></button>
+ </div>
  <div class="ver" id="ver"></div>
 </nav>
 <main id="main" tabindex="-1">
+<!-- ============ CABINETS (fleet list; one row today, ready for many) ============ -->
+<section id="t-cabinets" class="page hidden">
+ <div class="pagehead"><h1>Cabinets</h1><span class="muted" id="cab-count"></span><div class="sp"></div>
+  <input id="cab-q" type="search" aria-label="Search cabinets" placeholder="Search cabinets...">
+  <div class="seg" id="cab-filter" role="group" aria-label="Filter cabinets"><button data-f="all" class="on">All</button><button data-f="ready">Ready</button><button data-f="attention">Attention</button><button data-f="offline">Offline</button></div></div>
+ <div class="sumbar" id="cab-sum" role="group" aria-label="Fleet summary"></div>
+ <div class="card flush"><div class="tablewrap" tabindex="0" role="region" aria-label="Cabinets table"><table class="dense"><thead><tr><th>Cabinet</th><th>Status</th><th>Ready 24 h</th><th>Last flash</th><th>Pads</th><th>Battery</th><th>Door</th><th>Alerts</th><th>Version</th></tr></thead><tbody id="cab-body"></tbody></table></div></div>
+ <p class="muted note" id="cab-note">This unit watches one cabinet. When the central system is connected, every cabinet will appear in this list, with the same columns.</p>
+</section>
+
 <!-- ============ OVERVIEW ============ -->
 <section id="t-overview" class="page">
  <h1 class="sr">Overview</h1>
@@ -39,28 +64,28 @@
  <div class="sumbar" id="sumbar" role="group" aria-label="Summary"></div>
  <div class="checks4" id="checks"></div>
  <div class="card hidden" id="setup"></div>
- <details class="card dh" id="devhealth"><summary><i class="ic" data-ic="server"></i>Device health <span class="pill" id="dh-state"></span><span class="grow"></span><span class="pill" id="dh-fps"></span><span class="pill" id="dh-cpu"></span><span class="pill" id="dh-temp"></span><span class="pill" id="dh-net"></span></summary><div class="kpis" id="kpis"></div></details>
- <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
- <div class="card" id="fccard"><h2><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></h2><div class="sumbar" id="fcbar"></div></div>
- <div class="card"><h2>Tools</h2><div class="abtns">
-  <button class="abtn" id="b-find"><i class="ic" data-ic="target"></i><b>Auto-find light</b><small>Locate the status light by itself</small></button>
-  <button class="abtn" id="b-edit"><i class="ic" data-ic="crop"></i><b>Adjust box</b><small>Draw the watched area by hand</small></button>
-  <button class="abtn" id="b-zoom"><i class="ic" data-ic="zoom"></i><b id="t-zoom">Zoom in</b><small>Digital zoom on the light</small></button>
-  <button class="abtn" id="b-live"><i class="ic" data-ic="video"></i><b id="t-live">Show live camera</b><small>Uses CPU: auto-off after 2 min</small></button>
-  <a class="abtn" id="b-photo" href="/snapshot.jpg" style="text-decoration:none;color:inherit"><i class="ic" data-ic="camera"></i><b>Save photo</b><small>Download the current picture</small></a>
-  <button class="abtn" id="b-test"><i class="ic" data-ic="bell"></i><b>Send test alert</b><small>Check Telegram, WhatsApp, email</small></button>
-  <button class="abtn" id="b-report"><i class="ic" data-ic="download"></i><b>Download report</b><small>Everything needed for support</small></button>
-  <button class="abtn danger" id="b-restart"><i class="ic" data-ic="refresh"></i><b>Restart monitor</b><small>About 1-2 minutes</small></button>
- </div></div>
  <div class="grid2">
-  <div class="card"><h2>Live camera</h2>
+  <div class="card" id="livecard"><h2><i class="ic" data-ic="video"></i>Live camera <span class="grow"></span>
+    <span class="toolbar" role="toolbar" aria-label="Camera tools">
+     <button class="tbtn" id="b-find" title="Locate the status light by itself"><i class="ic" data-ic="target"></i><span>Auto-find</span></button>
+     <button class="tbtn" id="b-edit" title="Draw the watched area by hand"><i class="ic" data-ic="crop"></i><span>Adjust box</span></button>
+     <button class="tbtn" id="b-zoom" title="Digital zoom on the light"><i class="ic" data-ic="zoom"></i><span id="t-zoom">Zoom in</span></button>
+     <button class="tbtn" id="b-live" title="Uses CPU: switches off by itself after 2 minutes"><i class="ic" data-ic="video"></i><span id="t-live">Show live camera</span></button>
+     <details class="menu" id="more"><summary class="tbtn" aria-label="More actions"><i class="ic" data-ic="more"></i><span>More</span></summary>
+      <div class="menu-pop">
+       <a class="mitem" id="b-photo" href="/snapshot.jpg" download><i class="ic" data-ic="camera"></i>Save photo</a>
+       <button class="mitem" id="b-test"><i class="ic" data-ic="bell"></i>Send test alert</button>
+       <button class="mitem" id="b-report"><i class="ic" data-ic="download"></i>Download support report</button>
+       <button class="mitem danger" id="b-restart"><i class="ic" data-ic="refresh"></i>Restart monitor</button>
+      </div></details>
+    </span></h2>
    <div class="video idle" id="video"><img id="stream" alt="" style="visibility:hidden"><canvas id="ov"></canvas>
     <div class="msg" id="vmsg">No picture from the camera</div>
     <div class="msg" id="vpaused" style="display:flex"><i class="ic" data-ic="video" style="width:34px;height:34px"></i>Live camera is off to save power.<button class="btn primary" id="b-live2">Show live camera</button></div></div>
    <div class="boxbar hidden" id="boxbar">
     <div class="grp"><span>Move</span><button class="btn" data-k="ArrowLeft" aria-label="Left">&larr;</button><button class="btn" data-k="ArrowUp" aria-label="Up">&uarr;</button><button class="btn" data-k="ArrowDown" aria-label="Down">&darr;</button><button class="btn" data-k="ArrowRight" aria-label="Right">&rarr;</button></div>
-    <div class="grp"><span>Width</span><button class="btn" data-k="w-">&minus;</button><button class="btn" data-k="w+">+</button></div>
-    <div class="grp"><span>Height</span><button class="btn" data-k="h-">&minus;</button><button class="btn" data-k="h+">+</button></div>
+    <div class="grp"><span>Width</span><button class="btn" data-k="w-" aria-label="Narrower">&minus;</button><button class="btn" data-k="w+" aria-label="Wider">+</button></div>
+    <div class="grp"><span>Height</span><button class="btn" data-k="h-" aria-label="Shorter">&minus;</button><button class="btn" data-k="h+" aria-label="Taller">+</button></div>
     <div class="end"><button class="btn" id="b-cancel">Cancel</button><button class="btn primary" id="b-savebox">Save box</button></div></div>
    <div class="hint" id="hint"></div>
    <h2 style="margin-top:14px">Status light, last 60 seconds</h2>
@@ -71,10 +96,15 @@
    <div class="card"><h2>This cabinet <span class="grow"></span><button class="btn sm" data-set="site">Edit</button></h2><div class="cab" id="cab"></div></div>
    <div class="card"><h2>Last 24 hours</h2><div class="cw"><canvas class="chart h50" id="day"></canvas></div>
     <div class="legend"><span><i style="background:var(--ok)"></i>Ready</span><span><i style="background:var(--warning)"></i>Warning</span><span><i style="background:var(--critical)"></i>Problem</span><span><i style="background:var(--info)"></i>Setup</span></div></div>
-   <div class="card"><h2>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></h2><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></div>
    <div class="card"><h2>Recent events <span class="grow"></span><button class="btn sm" data-go="events">All events</button></h2><ul class="events" id="recent"></ul></div>
+   <div class="card"><h2>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></h2><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></div>
   </div>
  </div>
+ <div class="grid2c">
+  <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
+  <div class="card" id="fccard"><h2><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></h2><div class="sumbar" id="fcbar"></div></div>
+ </div>
+ <details class="card dh" id="devhealth"><summary><i class="ic" data-ic="server"></i>Device health <span class="pill" id="dh-state"></span><span class="grow"></span><span class="pill" id="dh-fps"></span><span class="pill" id="dh-cpu"></span><span class="pill" id="dh-temp"></span><span class="pill" id="dh-net"></span></summary><div class="kpis" id="kpis"></div></details>
  <div class="card"><details class="guide" id="guide"><summary><i class="ic" data-ic="info"></i>What do the statuses mean?</summary><div id="guidebody" style="margin-top:10px"></div></details></div>
 </section>
 
@@ -99,7 +129,7 @@
   <div class="card"><h2>Wi-Fi signal</h2><div class="cw"><canvas class="chart h150" id="c-wifi"></canvas></div></div>
   <div class="card"><h2>Camera speed (frames per second)</h2><div class="cw"><canvas class="chart h150" id="c-fps"></canvas></div></div>
  </div>
- <div class="card"><h2>Day by day</h2><div class="tablewrap" tabindex="0" role="region" aria-label="Day by day table"><table><thead><tr><th>Day</th><th style="width:45%">Status</th><th>Ready</th><th>Problem time</th><th>Monitored</th></tr></thead><tbody id="daily"></tbody></table></div></div>
+ <div class="card"><h2>Day by day</h2><div class="tablewrap" tabindex="0" role="region" aria-label="Day by day table"><table class="dense"><thead><tr><th>Day</th><th style="width:45%">Status</th><th>Ready</th><th>Problem time</th><th>Monitored</th></tr></thead><tbody id="daily"></tbody></table></div></div>
 </section>
 
 <!-- ============ SYSTEM ============ -->
@@ -121,16 +151,41 @@
  <div class="pagehead"><h1>Events</h1><div class="sp"></div><div class="seg" id="evmode"><button data-m="events" class="on">Status events</button><button data-m="alerts">Alert delivery</button></div></div>
  <div class="card" id="ev-events"><div class="filters"><select id="ev-level" aria-label="Filter events by level"><option value="">All levels</option><option value="critical">Problem</option><option value="warning">Warning</option><option value="ok">Ready / OK</option><option value="info">Info</option></select>
   <input id="ev-q" aria-label="Search events" type="search" placeholder="Search events..."><span class="muted" id="ev-count"></span><div class="sp"></div><button class="btn" id="b-csv"><i class="ic" data-ic="download"></i>Download CSV</button></div>
-  <div class="tablewrap" tabindex="0" role="region" aria-label="Events table"><table><thead><tr><th>Time</th><th>Status</th><th>Details</th><th>Photo</th></tr></thead><tbody id="evbody"></tbody></table></div>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Events table"><table class="dense"><thead><tr><th>Time</th><th>Status</th><th>Details</th><th>Photo</th></tr></thead><tbody id="evbody"></tbody></table></div>
   <div style="text-align:center;margin-top:12px"><button class="btn" id="b-more">Load more</button></div></div>
- <div class="card hidden" id="ev-alerts"><div class="tablewrap" tabindex="0" role="region" aria-label="Alert delivery table"><table><thead><tr><th>Time</th><th>Channel</th><th>Kind</th><th>Result</th><th>Details</th></tr></thead><tbody id="albody"></tbody></table></div>
-  <p class="muted" style="font-size:12.5px">The last 20 alerts since the monitor started. A failed alert is retried for about 12 minutes.</p></div>
+ <div class="card hidden" id="ev-alerts"><div class="tablewrap" tabindex="0" role="region" aria-label="Alert delivery table"><table class="dense"><thead><tr><th>Time</th><th>Channel</th><th>Kind</th><th>Result</th><th>Details</th></tr></thead><tbody id="albody"></tbody></table></div>
+  <p class="muted note">The last 20 alerts since the monitor started. A failed alert is retried for about 12 minutes.</p></div>
 </section>
 
 <!-- ============ SNAPSHOTS ============ -->
 <section id="t-snaps" class="page hidden">
  <div class="pagehead"><h1>Snapshots</h1><span class="muted">One photo is saved on every status change.</span><div class="sp"></div><select id="sn-filter" class="btn" aria-label="Filter snapshots by status"></select></div>
  <div class="card"><div class="snaps" id="snaps"></div></div>
+</section>
+
+<!-- ============ CALLS ============ -->
+<section id="t-calls" class="page hidden">
+ <div class="pagehead"><h1>Calls</h1><span class="pill" id="call-state"></span><div class="sp"></div>
+  <button class="btn" id="call-refresh"><i class="ic" data-ic="refresh"></i>Refresh</button></div>
+ <div class="notice info" id="call-note"><i class="ic" data-ic="info" style="width:20px;height:20px"></i><div class="t"><b>The call button is being built.</b>You can prepare the call list now. The unit will use it when the button and speaker are connected.</div></div>
+ <div class="grid2">
+  <div class="card"><h2><i class="ic" data-ic="phone"></i>Call list <span class="grow"></span><span class="muted" id="call-count"></span></h2>
+   <p class="muted note" style="margin-top:0">Who the cabinet calls when someone holds the button, in this order. Use the company's own team. Each entry is a SIP address (user@host) or a phone number.</p>
+   <div id="call-rows" class="callrows"></div>
+   <div class="filters" style="margin-top:12px"><button class="btn" id="call-add"><i class="ic" data-ic="plus"></i>Add contact</button><span class="muted" id="call-max"></span></div>
+   <div class="field"><label for="call-ring">Ring each contact for (seconds)<small>then the next contact is tried</small></label><input id="call-ring" type="number" min="10" max="120" step="1"></div>
+   <div class="field"><label for="call-on">Call button enabled<small>Does nothing until the button software is connected</small></label><input id="call-on" type="checkbox"></div>
+   <div id="call-msg" class="callmsg" role="status" aria-live="polite"></div>
+   <div class="filters" style="justify-content:flex-end;margin:12px 0 0"><button class="btn" id="call-discard">Discard changes</button><button class="btn primary" id="call-save"><i class="ic" data-ic="check"></i>Save call list</button></div>
+  </div>
+  <div class="stack">
+   <div class="card safety"><h2><i class="ic" data-ic="shield"></i>Safety rules</h2>
+    <ul class="rules"><li>The button <b>never</b> dials an emergency number. 999, 112, 108, 994, 911, 100, 101 and 102 are refused, also when typed as 1-1-2 or sip:112@host.</li>
+    <li>The label on the cabinet tells people to call the national emergency number first.</li>
+    <li>Every call is written to the log below, and an alert goes out at the same time.</li></ul></div>
+   <div class="card"><h2>Call log</h2><div class="tablewrap" tabindex="0" role="region" aria-label="Call log table"><table class="dense"><thead><tr><th>Time</th><th>What happened</th></tr></thead><tbody id="call-log"></tbody></table></div></div>
+  </div>
+ </div>
 </section>
 
 <!-- ============ SETTINGS ============ -->
@@ -150,5 +205,7 @@
 <script src="/ui/js/system.js"></script>
 <script src="/ui/js/events.js"></script>
 <script src="/ui/js/snapshots.js"></script>
+<script src="/ui/js/cabinets.js"></script>
+<script src="/ui/js/calls.js"></script>
 <script src="/ui/js/settings.js"></script>
 <script src="/ui/js/boot.js"></script></body></html>

@@ -69,6 +69,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+
+import callmgr   # call-list safety rules (refuses emergency numbers)
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -82,7 +84,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.6.0"
+VERSION = "4.7.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -139,6 +141,9 @@ DEFAULT_CONFIG = {
              "gpio": 17,          # GPIO number (physical pin 11); pin 9 is GND
              "open_alert_minutes": 5,   # warn when the door stays open this long
              "invert": False},    # True for a normally-open switch (door shut = open circuit)
+    "call": {"enabled": False,    # emergency call button (baresip); the list is the company's own team, in order
+             "ring_seconds": 30,  # how long to ring one contact before the next one
+             "list": []},         # [{"name": "...", "target": "sip:user@host or a phone number"}]; emergency numbers are refused
     "web": {"host": "", "port": 8080, "password": "",    # host "" = all IPv4 + IPv6 addresses
             "on_demand": True},       # dashboard only after: python3 aedmon.py --dashboard
     "storage": {"retention_days": 90, "max_snapshots": 300},
@@ -160,6 +165,7 @@ RANGES = {
     "web.port": (1024, 65535), "storage.retention_days": (1, 3650),
     "storage.max_snapshots": (10, 20000),
     "door.gpio": (2, 27), "door.open_alert_minutes": (1, 1440),
+    "call.ring_seconds": (10, 120),
 }
 TEMP_DEFAULT_PASSWORD = "pi@1122"   # temporary default for new units; replace with --set-password
 SECRET_KEYS = {"token", "apikey", "password"}
@@ -235,6 +241,8 @@ def deep_merge(base, over, path=""):
             out[k] = valid_crop(v)
         elif k == "format":
             out[k] = v if v in ("yuv", "mjpeg") else out[k]
+        elif path == "call." and k == "list":
+            out[k] = callmgr.clean_list(v if isinstance(v, list) else [])[0][:10]
         else:
             out[k] = clamp_path(p, coerce(v, out[k]))
     if path == "alerts." and out.get("min_level") not in ("warning", "critical"):
@@ -2594,6 +2602,9 @@ class Monitor:
                       "open_for": round(now - dr["since"]) if dr["state"] == "open" else None,
                       "last_open": dr["last_open"], "last_close": dr["last_close"],
                       "limit_min": dc.get("open_alert_minutes", 5)}
+        cc = self.cfg.get("call", {})
+        st["call"] = {"enabled": bool(cc.get("enabled")), "contacts": len(cc.get("list", [])),
+                      "ring_seconds": cc.get("ring_seconds", 30)}
         st["sys"] = self.probe.quick(self.children)
         st["dashboard"] = self.web_ctl.info() if self.web_ctl else None
         c, hist = self.cfg["camera"], list(self.fps_hist)

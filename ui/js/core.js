@@ -35,11 +35,21 @@ const ICONS={
  info:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
  moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
  sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
- auto:'<circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor"/>'};
+ auto:'<circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor"/>',
+ cabinet:'<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/><line x1="8.5" y1="11" x2="8.51" y2="11"/><line x1="15.5" y1="11" x2="15.51" y2="11"/>',
+ phone:'<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+ menu:'<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
+ chevron:'<polyline points="6 9 12 15 18 9"/>',
+ more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+ plus:'<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+ trash:'<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+ up:'<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
+ down:'<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
+ shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>'};
 const ico=(n,s)=>'<i class="ic" aria-hidden="true"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'><svg viewBox="0 0 24 24">'+(ICONS[n]||'')+'</svg></i>';
 function hydrate(r){qa('i[data-ic]',r||document).forEach(e=>{e.setAttribute('aria-hidden','true');e.innerHTML='<svg viewBox="0 0 24 24">'+(ICONS[e.dataset.ic]||'')+'</svg>';e.removeAttribute('data-ic')})}
 /* ---------- preferences (this browser only) ---------- */
-let PREF={theme:'auto',refresh:2,hour12:false,guide:false};
+let PREF={theme:'auto',refresh:2,hour12:false,guide:false,rail:false};
 try{Object.assign(PREF,JSON.parse(localStorage.getItem('aedpref')||'{}'))}catch(e){}
 function savePref(){try{localStorage.setItem('aedpref',JSON.stringify(PREF))}catch(e){}}
 function applyTheme(){if(PREF.theme==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=PREF.theme;
@@ -59,16 +69,18 @@ const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).tri
 const LV={ok:'ok',warning:'warning',critical:'critical',info:'info'};
 let S=null,CFG=null,META=null,tab='overview';
 const lvlOf=st=>META&&META.status[st]?META.status[st][0]:'info';
-const EXTRA_TITLES={DOOR_OPEN:'Door opened',DOOR_CLOSED:'Door closed',DOOR_STATE:'Door sensor',DOOROPEN:'Door left open',DOORERR:'Door sensor problem'};
+const EXTRA_TITLES={DOOR_OPEN:'Door opened',DOOR_CLOSED:'Door closed',DOOR_STATE:'Door sensor',DOOROPEN:'Door left open',DOORERR:'Door sensor problem',CALL_START:'Call started',CALL_RINGING:'Call ringing',CALL_ANSWERED:'Call answered',CALL_CLOSED:'Call ended',CALL_REFUSED:'Call refused',CALL_BUTTON:'Button pressed'};
 const titleOf=st=>META&&META.status[st]?META.status[st][1]:(EXTRA_TITLES[st]||st);
 /* ---------- tabs ---------- */
-const TABS=['overview','trends','system','events','snaps','settings'];
+const TABS=['overview','cabinets','trends','system','events','snaps','calls','settings'];
 function showTab(t){if(!TABS.includes(t))t='overview';tab=t;
- qa('#tabs button').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ qa('#tabs button[data-t]').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  qa('main>section').forEach(s=>s.classList.toggle('hidden',s.id!=='t-'+t));
  if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);window.scrollTo(0,0);
  if(t==='overview'){loadDay();loadRecent();setTimeout(()=>{drawOverlay();drawStrip()},30)}
- if(t==='trends')loadTrends();if(t==='system')loadSystem();if(t==='events')loadEvents(true);if(t==='snaps')loadSnaps();if(t==='settings')loadSettings();}
+ if(t==='trends')loadTrends();if(t==='system')loadSystem();if(t==='events')loadEvents(true);if(t==='snaps')loadSnaps();if(t==='settings')loadSettings();
+ if(t==='cabinets')renderCabinets();if(t==='calls')loadCalls();
+ closeNavSheet();closeCabMenu();}
 $('tabs').onclick=e=>{const b=e.target.closest('button[data-t]');if(b)showTab(b.dataset.t)};
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)showTab(g.dataset.go)});
 addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
@@ -82,3 +94,17 @@ function pageFail(t,msg,retry){const s=$('t-'+t);s.removeAttribute('aria-busy');
  pstate(t).innerHTML='<div class="state error" role="alert"><b>'+esc(msg)+'</b><span class="muted">'+(s.dataset.loaded?'Showing the last data that loaded.':'Nothing to show yet.')+' The monitor may be restarting or the network may be down.</span><button class="btn">Try again</button></div>';
  pstate(t).querySelector('button').onclick=()=>{pageLoading(t);retry()}}
 function announce(m){const l=$('live');l.textContent='';setTimeout(()=>l.textContent=m,60)}
+
+/* ---------- console chrome: collapsible menu, cabinet switcher, "More" sheet, action menu ---------- */
+function applyRail(){$('shell').classList.toggle('rail-collapsed',!!PREF.rail);$('b-rail').setAttribute('aria-pressed',PREF.rail?'true':'false')}
+$('b-rail').onclick=()=>{PREF.rail=!PREF.rail;savePref();applyRail()};
+function closeNavSheet(){$('tabs').classList.remove('open');$('navmore').setAttribute('aria-expanded','false')}
+$('navmore').onclick=e=>{e.stopPropagation();const o=$('tabs').classList.toggle('open');$('navmore').setAttribute('aria-expanded',o?'true':'false')};
+function closeCabMenu(){$('cabmenu').classList.add('hidden');$('cabsw').setAttribute('aria-expanded','false')}
+$('cabsw').onclick=e=>{e.stopPropagation();const o=$('cabmenu').classList.toggle('hidden');$('cabsw').setAttribute('aria-expanded',o?'false':'true');if(!o)renderCabMenu()};
+function renderCabMenu(){const n=S?S.site.name:'This cabinet';
+ $('cabmenu').innerHTML='<div class="gl">Cabinets</div><button class="cabitem on" data-pick><i class="sdot '+(S&&!failures?S.level:'critical')+'"></i><span><b>'+esc(n)+'</b><small>'+esc(S&&S.site.location||'This unit')+'</small></span></button><button class="cabitem all" data-go="cabinets"><i class="ic" data-ic="cabinet" style="width:16px;height:16px"></i><span><b>All cabinets</b><small>Fleet list</small></span></button>';hydrate($('cabmenu'))}
+$('cabmenu').onclick=e=>{if(e.target.closest('[data-pick],[data-go]'))closeCabMenu()};
+document.addEventListener('click',e=>{if(!e.target.closest('#cabmenu,#cabsw'))closeCabMenu();if(!e.target.closest('#tabs'))closeNavSheet();const m=$('more');if(m&&m.open&&!e.target.closest('#more'))m.open=false});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeCabMenu();closeNavSheet();const m=$('more');if(m)m.open=false}});
+$('more').addEventListener('click',e=>{if(e.target.closest('.mitem'))setTimeout(()=>{$('more').open=false},0)});
