@@ -71,6 +71,8 @@ import urllib.parse
 import urllib.request
 
 import callmgr   # call-list safety rules (refuses emergency numbers)
+import callflow  # call button: hold detection and calling the contacts in order
+import baresip_ctl  # talks to baresip (VoIP) over its local control port
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -84,7 +86,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.7.0"
+VERSION = "4.8.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -143,6 +145,8 @@ DEFAULT_CONFIG = {
              "invert": False},    # True for a normally-open switch (door shut = open circuit)
     "call": {"enabled": False,    # emergency call button (baresip); the list is the company's own team, in order
              "ring_seconds": 30,  # how long to ring one contact before the next one
+             "gpio": 27,          # push button between this GPIO (physical pin 13) and GND (pin 14)
+             "hold_seconds": 3,   # hold the button this long to call (a short press only writes a log line)
              "list": []},         # [{"name": "...", "target": "sip:user@host or a phone number"}]; emergency numbers are refused
     "web": {"host": "", "port": 8080, "password": "",    # host "" = all IPv4 + IPv6 addresses
             "on_demand": True},       # dashboard only after: python3 aedmon.py --dashboard
@@ -165,7 +169,7 @@ RANGES = {
     "web.port": (1024, 65535), "storage.retention_days": (1, 3650),
     "storage.max_snapshots": (10, 20000),
     "door.gpio": (2, 27), "door.open_alert_minutes": (1, 1440),
-    "call.ring_seconds": (10, 120),
+    "call.ring_seconds": (10, 120), "call.gpio": (2, 27), "call.hold_seconds": (1, 10),
 }
 TEMP_DEFAULT_PASSWORD = "pi@1122"   # temporary default for new units; replace with --set-password
 SECRET_KEYS = {"token", "apikey", "password"}
@@ -1227,6 +1231,8 @@ class Monitor:
         self.audio_rms, self.audio_tone = 0.0, None
         self.notices = {}
         self.door = {"state": None, "since": 0.0, "since_wall": 0.0, "last_open": None, "last_close": None}
+        self.callstate = {"state": "idle", "since": 0.0, "pressed": False, "last": None, "last_ts": None}
+        self.call_busy = threading.Lock()
         self.system = {}
         self.minute_mark = int(time.time() // 60)
         self.purge_day = None
@@ -1375,7 +1381,7 @@ class Monitor:
     def start(self):
         for target, name in ((self._camera_loop, "camera"), (self._analyze_loop, "analyze"),
                              (self._jpeg_loop, "jpeg"), (self._tick_loop, "tick"),
-                             (self._audio_loop, "audio"), (self._door_loop, "door")):
+                             (self._audio_loop, "audio"), (self._door_loop, "door"), (self._call_loop, "callbutton")):
             threading.Thread(target=target, name=name, daemon=True).start()
         if not self.cfg["detection"]["roi"]:
             self.start_find(manual=True)
@@ -1433,6 +1439,98 @@ class Monitor:
             if changed:
                 self._door_changed(changed)
             time.sleep(0.5)
+
+    # ---- emergency call button: hold to call the company's own team (never an emergency number) ----
+    def _call_loop(self):
+        det, errors, armed, hold = None, 0, None, None
+        while True:
+            c = self.cfg.get("call", {})
+            if not c.get("enabled"):
+                self.callstate["pressed"] = False
+                if self.callstate["state"] == "idle":
+                    self.callstate["state"] = "off"
+                self.clear_notice("callerr")
+                armed = det = None
+                time.sleep(5)
+                continue
+            if self.callstate["state"] == "off":
+                self.callstate["state"] = "idle"
+            gpio = int(c.get("gpio", 27))
+            if gpio in (18, 19, 20, 21):
+                self.set_notice("callerr", "warning", "Call button pin clash",
+                                "GPIO%d is used by the I2S microphone. Use another pin (default GPIO27, pin 13)." % gpio,
+                                alert=False)
+                time.sleep(10)
+                continue
+            hold_s = float(c.get("hold_seconds", 3))
+            if armed != gpio or det is None or hold != hold_s:
+                try:
+                    subprocess.run(["pinctrl", "set", str(gpio), "ip", "pu"], capture_output=True, timeout=3)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                armed, hold, det = gpio, hold_s, callflow.HoldDetector(hold_s, need=2)
+            lvl = self._read_pin(gpio)
+            if lvl is None:
+                errors += 1
+                if errors >= 5:
+                    self.set_notice("callerr", "warning", "Call button cannot be read",
+                                    "The 'pinctrl' tool did not answer for GPIO%d." % gpio, alert=False)
+                time.sleep(2)
+                continue
+            errors = 0
+            self.clear_notice("callerr")
+            self.callstate["pressed"] = (lvl == "lo")      # pull-up on: a pressed button pulls the pin to ground
+            for ev in det.feed(lvl == "lo", time.monotonic()):
+                if ev == "down":
+                    self.store.event("info", "CALL_BUTTON", "Call button pressed (hold %g s to call)." % hold_s)
+                elif ev == "short":
+                    self.store.event("info", "CALL_BUTTON", "Call button released too early. Hold it for %g s." % hold_s)
+                elif ev == "hold":
+                    self._start_call()
+            time.sleep(0.2)
+
+    def _start_call(self):
+        if not self.call_busy.acquire(blocking=False):
+            self.store.event("info", "CALL_BUTTON", "Call button held, but a call is already in progress.")
+            return
+        threading.Thread(target=self._call_run, name="callrun", daemon=True).start()
+
+    def _call_run(self):
+        c = self.cfg.get("call", {})
+        contacts = list(c.get("list", []))
+        cs = self.callstate
+        cs.update(state="calling", since=time.time())
+        self.set_notice("callbutton", "warning", "Call button pressed",
+                        "Calling the team now (%d contact%s)." % (len(contacts), "" if len(contacts) == 1 else "s"))
+        drv, result = None, "error"
+        try:
+            drv = baresip_ctl.Baresip()
+            drv.open()
+        except (OSError, ConnectionError) as e:
+            self.store.event("critical", "CALL_REFUSED", "The call system (baresip) is not running: %s" % e)
+            self.set_notice("callerr", "critical", "Calls are not working",
+                            "The call button was held but baresip is not running, so nobody could be called.")
+            drv = None
+        try:
+            if drv:
+                self.clear_notice("callerr")
+                seq = callflow.CallSequencer(drv, self.store.event)
+                result = seq.run(contacts, int(c.get("ring_seconds", 30)))
+        except Exception:
+            log.exception("call sequence failed")
+            self.store.event("critical", "CALL_REFUSED", "The call sequence failed. See the monitor log.")
+        finally:
+            if drv:
+                drv.close()
+            cs.update(state="idle", last={"answered": "Answered", "nobody": "Nobody answered", "none": "No contacts",
+                                          "error": "Failed"}.get(result, result), last_ts=time.time())
+            if result == "nobody":
+                self.set_notice("callnoanswer", "critical", "Nobody answered the call button",
+                                "Every contact on the call list was tried. Check the cabinet.")
+            else:
+                self.clear_notice("callnoanswer")
+            self.clear_notice("callbutton")
+            self.call_busy.release()
 
     def _door_changed(self, new):
         wall = time.time()
@@ -2604,7 +2702,10 @@ class Monitor:
                       "limit_min": dc.get("open_alert_minutes", 5)}
         cc = self.cfg.get("call", {})
         st["call"] = {"enabled": bool(cc.get("enabled")), "contacts": len(cc.get("list", [])),
-                      "ring_seconds": cc.get("ring_seconds", 30)}
+                      "ring_seconds": cc.get("ring_seconds", 30), "gpio": cc.get("gpio", 27),
+                      "hold_seconds": cc.get("hold_seconds", 3), "state": self.callstate["state"],
+                      "since": self.callstate["since"] or None, "pressed": self.callstate["pressed"],
+                      "last": self.callstate["last"], "last_ts": self.callstate["last_ts"]}
         st["sys"] = self.probe.quick(self.children)
         st["dashboard"] = self.web_ctl.info() if self.web_ctl else None
         c, hist = self.cfg["camera"], list(self.fps_hist)

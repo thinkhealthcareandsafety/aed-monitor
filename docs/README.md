@@ -17,6 +17,7 @@
 | [hardware.md](hardware.md) | Parts list, wiring pictures, cabinet layout |
 | [defibtech-signals.md](defibtech-signals.md) | How the Lifeline signals "needs attention" |
 | [central-system.md](central-system.md) | Design of the central system for many cabinets |
+| [calls.md](calls.md) | Emergency call button: how it works, baresip settings that work, what is left |
 | [security.md](security.md) | Security features now and what is still to add |
 
 Rules for this repository: never commit passwords, keys or `aedmon_config.json`; one commit per change with a clear message; update `CHANGELOG.md` and these docs in the same commit as the change.

@@ -286,3 +286,4 @@ details.dh>summary .ic{color:var(--accent-t)}
 .sumchip span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;font-weight:800}.sumchip b{font-size:14.5px;font-weight:800;overflow-wrap:anywhere}
 .sumchip.ok{--lvl:var(--ok)}.sumchip.warning{--lvl:var(--warning)}.sumchip.critical{--lvl:var(--critical)}.sumchip.info{--lvl:var(--info)}
 .sumchip small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.btnlive{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:800;padding:6px 0 10px}

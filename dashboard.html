@@ -167,18 +167,24 @@
 <section id="t-calls" class="page hidden">
  <div class="pagehead"><h1>Calls</h1><span class="pill" id="call-state"></span><div class="sp"></div>
   <button class="btn" id="call-refresh"><i class="ic" data-ic="refresh"></i>Refresh</button></div>
- <div class="notice info" id="call-note"><i class="ic" data-ic="info" style="width:20px;height:20px"></i><div class="t"><b>The call button is being built.</b>You can prepare the call list now. The unit will use it when the button and speaker are connected.</div></div>
+ <div class="notice info" id="call-note"><i class="ic" data-ic="info" style="width:20px;height:20px"></i><div class="t"><b>Calls are in testing.</b>The button and the call list are ready. Sound in calls is still being fixed (the speaker is not fitted yet), so test with your own team first.</div></div>
  <div class="grid2">
   <div class="card"><h2><i class="ic" data-ic="phone"></i>Call list <span class="grow"></span><span class="muted" id="call-count"></span></h2>
    <p class="muted note" style="margin-top:0">Who the cabinet calls when someone holds the button, in this order. Use the company's own team. Each entry is a SIP address (user@host) or a phone number.</p>
    <div id="call-rows" class="callrows"></div>
    <div class="filters" style="margin-top:12px"><button class="btn" id="call-add"><i class="ic" data-ic="plus"></i>Add contact</button><span class="muted" id="call-max"></span></div>
    <div class="field"><label for="call-ring">Ring each contact for (seconds)<small>then the next contact is tried</small></label><input id="call-ring" type="number" min="10" max="120" step="1"></div>
-   <div class="field"><label for="call-on">Call button enabled<small>Does nothing until the button software is connected</small></label><input id="call-on" type="checkbox"></div>
+   <div class="field"><label for="call-hold">Hold the button for (seconds)<small>A short press only writes a log line</small></label><input id="call-hold" type="number" min="1" max="10" step="1"></div>
+   <div class="field"><label for="call-gpio">Button pin (GPIO number)<small>27 = physical pin 13, with GND on pin 14. Do not use 18 to 21 (microphone).</small></label><input id="call-gpio" type="number" min="2" max="27" step="1"></div>
+   <div class="field"><label for="call-on">Call button enabled<small>Needs the call system (baresip) running on the unit</small></label><input id="call-on" type="checkbox"></div>
    <div id="call-msg" class="callmsg" role="status" aria-live="polite"></div>
    <div class="filters" style="justify-content:flex-end;margin:12px 0 0"><button class="btn" id="call-discard">Discard changes</button><button class="btn primary" id="call-save"><i class="ic" data-ic="check"></i>Save call list</button></div>
   </div>
   <div class="stack">
+   <div class="card"><h2><i class="ic" data-ic="phone"></i>Button and call status</h2>
+    <div class="btnlive" id="call-btn" role="status"><i class="sdot" id="call-btn-dot"></i><span id="call-btn-txt">Button not checked</span></div>
+    <p class="muted note" id="call-btn-help" style="margin-bottom:0">Turn on "Call button enabled" and save. Then press the button: this line changes within a second.</p>
+    <div class="sumbar" id="call-live" style="margin-top:10px"></div></div>
    <div class="card safety"><h2><i class="ic" data-ic="shield"></i>Safety rules</h2>
     <ul class="rules"><li>The button <b>never</b> dials an emergency number. 999, 112, 108, 994, 911, 100, 101 and 102 are refused, also when typed as 1-1-2 or sip:112@host.</li>
     <li>The label on the cabinet tells people to call the national emergency number first.</li>

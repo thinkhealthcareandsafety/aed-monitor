@@ -48,7 +48,7 @@ function render(){
  $('vmsg').style.display=live&&noPic?'flex':'none';
  if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
  renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();renderForecast();
- if(tab==='cabinets')renderCabinets();
+ if(tab==='cabinets')renderCabinets();if(tab==='calls')callLive();
  if(tab==='overview'){drawOverlay();drawStrip()}}
 $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
  if(e.target.id==='n-rs')restartMonitor()};

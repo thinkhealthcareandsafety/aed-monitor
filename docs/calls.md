@@ -1,0 +1,32 @@
+# Emergency call button: status, settings that work, what is left
+
+The button calls the company's own team (never an emergency number) over VoIP with baresip. Safety rules: `callmgr.py`
+refuses 999, 112, 108, 994, 911, 100, 101, 102 and similar, also typed as 1-1-2 or sip:112@host; the check runs when the call
+list is saved, again in the driver (`baresip_ctl.py`), and the label on the cabinet tells people to call the national
+emergency number first. Never test with an emergency number.
+
+## How it works (software, version 4.7.0 and later)
+1. `aedmon.py` watches the button pin (`call.gpio`, default GPIO27 = pin 13, other leg to GND on pin 14) about 5 times a second with `pinctrl`.
+2. A press must be stable for 2 readings (debounce). Holding it for `call.hold_seconds` (3) starts the call; a shorter press only writes a log line (`callflow.HoldDetector`).
+3. `callflow.CallSequencer` calls the contacts of `call.list` in order. A contact that does not answer within `call.ring_seconds`, declines, or drops the call within 3 s is skipped. The first contact that answers and stays on the line ends the sequence. If nobody answers: a critical alert "Nobody answered the call button".
+4. Every step is written to the Events log (`CALL_BUTTON`, `CALL_START`, `CALL_ANSWERED`, `CALL_CLOSED`, `CALL_REFUSED`, `CALL_NOANSWER`) and an alert goes out when the button is held. The Calls page shows the list, the live button state and the call log.
+5. baresip must be running with its control port on `127.0.0.1:4444` (`module_app ctrl_tcp.so`, `ctrl_tcp_listen 127.0.0.1:4444`). If it is not, the call fails with a clear notice.
+
+## baresip settings proven on the Pi 3B+ (baresip 1.1.0, test folder `~/baresip-test`)
+- `ctrl_tcp_listen 127.0.0.1:4444` (the default is `0.0.0.0`: everyone on the network could control the phone. Change it.)
+- `net_interface wlan0` (otherwise baresip picked the Tailscale IPv6 address for the audio and the call failed: "incompatible address-family").
+- Codecs: `g711.so` and `g722.so` loaded. Opus was blamed for a crash at first; the real cause was a test script polling too fast (fixed).
+- Encryption: `module srtp.so` and the account line ends with `;mediaenc=srtp-mand`. The Linphone app refused calls with only optional encryption (488 Not acceptable).
+- Account line format: `<sip:USER@sip.linphone.org>;auth_pass=PASSWORD;mediaenc=srtp-mand`, file mode 600, never in git. (The free Linphone SIP service was used for the bench test; a real deployment needs a provider that connects to phone numbers or the company phone system.)
+- Bench results: the Pi registered, dialled, the phone rang and could answer, audio encryption was agreed.
+
+## Still open
+1. **Sound in the call.** Right after the call is answered baresip closed the call ("Function not implemented") on every try with the I2S card as speaker and as microphone. Test pending: `audio_player alsa,null` (throws the sound away) with the real microphone, to prove that playing sound to the voice-hat card is the problem. The speaker and the MAX98357A amplifier are not fitted yet.
+2. **Sharing the microphone.** The monitor holds the INMP441 microphone with `arecord`, so a call cannot open it at the same time. Planned: an ALSA `dsnoop` device on the voice-hat card for both, or stop and restart the beep listener around a call.
+3. **baresip as a service** on the unit (systemd, with the proven settings above), and a step in `install-pi.sh`.
+4. **Calling a real mobile number** needs a SIP provider or the company phone system (owner decision). Incoming calls from a phone on IPv6 are refused by the IPv4-only unit; not needed for the button.
+5. **Button wiring test** on the real Pi (the Calls page shows "Button PRESSED / released" live once the call button is switched on).
+
+## Tests
+`python3 -m unittest tests.test_callmgr tests.test_callflow tests.test_baresip_ctl tests.test_call_integration -v`
+(`test_call_integration` runs the monitor's call code against a fake baresip, no Pi needed.) Bench tool on the Pi: `python3 calltest.py dial SIP-ADDRESS 25`.
