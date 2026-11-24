@@ -7,6 +7,9 @@
 #   ./setup-calls.sh --no-apt        do not install packages
 #   ./setup-calls.sh --no-service    only prepare the settings (no systemd; for tests)
 #   ./setup-calls.sh --null-player   throw away the sound that comes from the other side (for a unit with no speaker yet)
+#   ./setup-calls.sh --shared-mic    share the I2S microphone between the monitor and calls, with extra loudness for calls
+#                                     (writes ~/.asoundrc; then set the monitor's audio.device to aedmic, see docs/calls.md)
+#   ./setup-calls.sh --mic-gain 8    loudness factor for calls with --shared-mic (default 8; the INMP441 is very quiet)
 #   ./setup-calls.sh --regenerate    start from fresh default settings (use after installing a newer baresip with ./build-baresip.sh;
 #                                     the old settings are kept as config.old, the SIP login in accounts is kept)
 #   ./setup-calls.sh --dry-run       only show what would be done
@@ -15,13 +18,15 @@
 set -e
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-APT=1; SVC=1; NULLP=0; DRY=0; IFACE=""; REGEN=0
+APT=1; SVC=1; NULLP=0; DRY=0; IFACE=""; REGEN=0; SHARED=0; GAIN=8
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-apt) APT=0 ;;
     --no-service) SVC=0 ;;
     --null-player) NULLP=1 ;;
     --regenerate) REGEN=1 ;;
+    --shared-mic) SHARED=1 ;;
+    --mic-gain) GAIN="$2"; shift ;;
     --dry-run) DRY=1 ;;
     --iface) IFACE="$2"; shift ;;
     -h|--help) sed -n '2,/^set -e/p' "$0" | sed '$d'; exit 0 ;;
@@ -56,6 +61,11 @@ say "3. Patch the settings"
 if [ -z "$IFACE" ]; then IFACE="$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)"; fi
 [ -n "$IFACE" ] || IFACE=wlan0
 MIC=""; arecord -l 2>/dev/null | grep -q sndrpigooglevoi && MIC="alsa,plughw:CARD=sndrpigooglevoi,DEV=0"
+if [ "$SHARED" = 1 ]; then
+  [[ "$GAIN" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "--mic-gain must be a number, for example 8"; exit 1; }
+  if [ -z "$MIC" ] && [ "$DRY" != 1 ]; then echo "  --shared-mic needs the I2S microphone card (sndrpigooglevoi): not found, skipped"; SHARED=0
+  else MIC="alsa,aedmic_call"; fi
+fi
 echo "  network interface: $IFACE ; I2S microphone: ${MIC:-not found (audio_source left as it is)}"
 if [ "$DRY" = 1 ]; then
   echo "  [dry-run] control port 127.0.0.1:4444, modules g711 g722 srtp ctrl_tcp, net_interface $IFACE"
@@ -103,6 +113,60 @@ if nullp:
 open(path, "w").write("\n".join(lines).rstrip("\n") + "\n")
 PY
   echo "  done (the original is kept as $BDIR/config.orig)"
+fi
+
+if [ "$SHARED" = 1 ]; then
+  say "3b. Shared microphone (~/.asoundrc)"
+  AR="${ASOUNDRC:-$HOME/.asoundrc}"
+  if [ "$DRY" = 1 ]; then echo "  [dry-run] write $AR with aedmic (for the monitor) and aedmic_call (gain $GAIN, for calls)"
+  else
+    if [ -f "$AR" ] && ! grep -q "AED monitor shared microphone" "$AR"; then cp "$AR" "$AR.bak"; echo "  your old $AR is kept as $AR.bak"; fi
+    python3 - "$AR" "$GAIN" <<'PY'
+import re, sys
+path, gain = sys.argv[1], sys.argv[2]
+begin = "# --- AED monitor shared microphone (begin) ---"
+end = "# --- AED monitor shared microphone (end) ---"
+block = """%(begin)s
+# The I2S microphone (INMP441) only runs at 48000 Hz, 2 channels, 32 bit, and only the LEFT channel has sound.
+# dsnoop lets several programs listen at once. aedmic: for the monitor (same level as before).
+# aedmic_call: for calls: the left channel alone, %(gain)s times louder.
+pcm.aedmic_raw {
+    type dsnoop
+    ipc_key 5978293
+    ipc_perm 0666
+    slave {
+        pcm "hw:CARD=sndrpigooglevoi,DEV=0"
+        channels 2
+        rate 48000
+        format S32_LE
+        period_size 1024
+        buffer_size 8192
+    }
+}
+pcm.aedmic {
+    type plug
+    slave.pcm "aedmic_raw"
+}
+pcm.aedmic_call {
+    type plug
+    slave.pcm {
+        type route
+        slave.pcm "aedmic_raw"
+        slave.channels 2
+        ttable.0.0 %(gain)s
+    }
+}
+%(end)s
+""" % {"begin": begin, "end": end, "gain": gain}
+try:
+    old = open(path).read()
+except OSError:
+    old = ""
+old = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", old, flags=re.S)
+open(path, "w").write((old.rstrip("\n") + "\n\n" if old.strip() else "") + block)
+PY
+    echo "  written. The monitor should use  audio.device = aedmic ;  calls use aedmic_call (gain $GAIN)"
+  fi
 fi
 
 say "4. Service aed-baresip"
