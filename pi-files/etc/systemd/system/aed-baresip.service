@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 User=@USER@
 SupplementaryGroups=audio
-ExecStart=/usr/bin/baresip -f @HOME@/.baresip
+ExecStart=@BIN@ -f @HOME@/.baresip
 Restart=always
 RestartSec=5
 Nice=5

@@ -20,8 +20,17 @@ emergency number first. Never test with an emergency number.
 - Account line format: `<sip:USER@sip.linphone.org>;auth_pass=PASSWORD;mediaenc=srtp-mand`, file mode 600, never in git. (The free Linphone SIP service was used for the bench test; a real deployment needs a provider that connects to phone numbers or the company phone system.)
 - Bench results: the Pi registered, dialled, the phone rang and could answer, audio encryption was agreed.
 
+## The "Function not implemented" problem (2026-11-24), what was tried
+With baresip 1.1.0 (Raspberry Pi OS package, armhf) every call dies the moment the other side answers: `session closed: Function not implemented` (ENOSYS), no ACK is sent, the phone shows the call connected for about 20 s until the server hangs up, no sound. What was ruled out, one test each, always the same failure:
+- speaker: ALSA `default`, the I2S card, ALSA `null`; microphone: the I2S card, a recorded tone through `aufile` (so no ALSA capture at all);
+- encryption: SDES SRTP (mandatory), DTLS-SRTP, none (Linphone app set to "None");
+- the operating system: `strace -f` of baresip during a call shows no system call returning ENOSYS;
+- the phone's answer: plain audio only (PCMU, PCMA, telephone-event) over RTP/SAVP, nothing unusual (it has Linphone LIME attributes `a=Ik`, `a=lime-Iks`).
+SIP trace: INVITE, 407, INVITE, 100, 110 (push sent), 180, 200 Ok, then the error with no ACK; later the server sends BYE and baresip answers 481. The failure is inside baresip while it processes the answer, right after both audio pipelines start. Search of public sources found no report of this exact error.
+**Next step: a current baresip.** `./build-baresip.sh` builds the newest released libre and baresip (4.13.0 at the time of writing) from github.com/baresip into `/usr/local` (15 to 25 minutes on a Pi 3B+), then `./setup-calls.sh --no-apt --regenerate` makes fresh settings with the same patches and points the service at `/usr/local/bin/baresip`. NOT yet run: the build was not tested on the Pi (the AI session could not run it in its own environment). If the new version fails the same way, the next candidates are a different SIP client (for example pjsua or liblinphone) or asking the baresip developers with the SIP trace.
+
 ## Still open
-1. **Sound in the call.** Right after the call is answered baresip closed the call ("Function not implemented") on every try with the I2S card as speaker and as microphone. Test pending: `audio_player alsa,null` (throws the sound away) with the real microphone, to prove that playing sound to the voice-hat card is the problem. The speaker and the MAX98357A amplifier are not fitted yet.
+1. **Sound in the call.** Blocked by the baresip 1.1.0 problem above (not the sound devices: ruled out). The speaker and the MAX98357A amplifier are still not fitted.
 2. **Sharing the microphone.** The monitor holds the INMP441 microphone with `arecord`, so a call cannot open it at the same time. Planned: an ALSA `dsnoop` device on the voice-hat card for both, or stop and restart the beep listener around a call.
 3. ~~baresip as a service~~ done: `./setup-calls.sh` installs baresip, patches `~/.baresip/config` with the settings above (idempotent, original kept as `config.orig`) and installs the service `aed-baresip` (also `./install-pi.sh --calls`). The SIP login is entered with `./set-sip-account.sh` (hidden password, mode 600, never in git, rejects passwords with `; < > "` or spaces). Not yet run on the real Pi.
 4. **Calling a real mobile number** needs a SIP provider or the company phone system (owner decision). Incoming calls from a phone on IPv6 are refused by the IPv4-only unit; not needed for the button.

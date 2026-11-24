@@ -7,18 +7,21 @@
 #   ./setup-calls.sh --no-apt        do not install packages
 #   ./setup-calls.sh --no-service    only prepare the settings (no systemd; for tests)
 #   ./setup-calls.sh --null-player   throw away the sound that comes from the other side (for a unit with no speaker yet)
+#   ./setup-calls.sh --regenerate    start from fresh default settings (use after installing a newer baresip with ./build-baresip.sh;
+#                                     the old settings are kept as config.old, the SIP login in accounts is kept)
 #   ./setup-calls.sh --dry-run       only show what would be done
 #
 # What the settings are and why: docs/calls.md.
 set -e
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-APT=1; SVC=1; NULLP=0; DRY=0; IFACE=""
+APT=1; SVC=1; NULLP=0; DRY=0; IFACE=""; REGEN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-apt) APT=0 ;;
     --no-service) SVC=0 ;;
     --null-player) NULLP=1 ;;
+    --regenerate) REGEN=1 ;;
     --dry-run) DRY=1 ;;
     --iface) IFACE="$2"; shift ;;
     -h|--help) sed -n '2,/^set -e/p' "$0" | sed '$d'; exit 0 ;;
@@ -34,11 +37,18 @@ BDIR="${BARESIP_DIR:-$HOME/.baresip}"
 say "1. baresip package"
 if [ "$APT" = 1 ]; then run sudo apt-get install -y baresip; else echo "  skipped (--no-apt)"; fi
 command -v baresip >/dev/null 2>&1 || [ "$DRY" = 1 ] || { echo "baresip is not installed."; exit 1; }
+BIN="$(command -v baresip || echo /usr/bin/baresip)"
+[ -x /usr/local/bin/baresip ] && BIN=/usr/local/bin/baresip        # a newer build from ./build-baresip.sh wins
+echo "  using $BIN"
 
 say "2. Settings folder $BDIR"
+if [ "$REGEN" = 1 ] && [ -f "$BDIR/config" ]; then
+  run mv "$BDIR/config" "$BDIR/config.old"
+  echo "  old settings kept as $BDIR/config.old"
+fi
 if [ ! -f "$BDIR/config" ]; then
   run mkdir -p "$BDIR"
-  if [ "$DRY" = 1 ]; then echo "  [dry-run] start baresip for 4 s to write its default settings"; else timeout 4 baresip -f "$BDIR" >/dev/null 2>&1 || true; fi
+  if [ "$DRY" = 1 ]; then echo "  [dry-run] start baresip for 4 s to write its default settings"; else timeout 4 "$BIN" -f "$BDIR" >/dev/null 2>&1 || true; fi
 fi
 [ -f "$BDIR/config" ] || [ "$DRY" = 1 ] || { echo "baresip did not write $BDIR/config."; exit 1; }
 
@@ -99,7 +109,7 @@ say "4. Service aed-baresip"
 if [ "$SVC" = 1 ]; then
   if [ "$DRY" = 1 ]; then echo "  [dry-run] install /etc/systemd/system/aed-baresip.service and start it"
   else
-    sed -e "s#@USER@#$(id -un)#" -e "s#@HOME@#$HOME#" pi-files/etc/systemd/system/aed-baresip.service | sudo tee /etc/systemd/system/aed-baresip.service >/dev/null
+    sed -e "s#@USER@#$(id -un)#" -e "s#@HOME@#$HOME#" -e "s#@BIN@#$BIN#" pi-files/etc/systemd/system/aed-baresip.service | sudo tee /etc/systemd/system/aed-baresip.service >/dev/null
     sudo systemctl daemon-reload
     sudo systemctl enable aed-baresip.service
     if [ -s "$BDIR/accounts" ] && grep -q '^<sip:' "$BDIR/accounts"; then sudo systemctl restart aed-baresip.service; echo "  started"
