@@ -204,6 +204,39 @@ Each task says what "done" means. Effort is a rough guess: S about days, M about
 17. A cabinet **temperature and humidity** sensor, and a power-cut alert with a small battery backup (S to M each).
 18. Mobile-friendly app or push notifications, and other languages (Hindi, Malay) (M).
 
+### 7.1 Extra requirements from the owner (added 2026-11-24)
+
+Treat these as part of the tasks above. Tasks 1, 2 and 3 cannot be called done without the first three points.
+
+1. **Handle network errors and push the data.**
+   - The box keeps its own copy of everything first (SQLite is already there) and pushes to the centre over HTTPS. Pushing must never block detection or alerts on the box.
+   - Store and forward: an outbox table on the box. Every message gets a unique id and a sequence number, so the centre can drop duplicates (the box may send the same message twice after a retry) and notice gaps.
+   - Retry with growing waits and a little randomness, so 100 boxes coming back after an outage do not hit the centre at the same moment. Send the oldest first, in batches. Limit the outbox size and say what is dropped first (old heartbeats before events).
+   - Timestamps in UTC, with the box clock state attached (synced or not). The centre must cope with a box whose clock is wrong.
+   - The centre must tell "box is offline" (no heartbeat) from "box is fine but a message is late". Show both on the fleet page, and show how many messages a box still has queued.
+   - The box keeps its local alerts (WhatsApp and so on) working when the centre is down, and the centre does not become a single point of failure for the safety function. Failover between Wi-Fi, Ethernet and a future 4G module should be tested by pulling the cable.
+   - *Done when:* cut the network for an hour (and for a day), keep a fault event happening during the cut, restore the network, and every message arrives once, in order, with the right times.
+
+2. **Central database.** Choose and build it (PostgreSQL is the working proposal in `central-system.md`). Tables at least: companies, sites, cabinets, devices and keys, heartbeats, events, beeps, snapshots (the files go to object storage, not the database), calls, maintenance tasks, users and audit log. Plan for: migrations, backups with a tested restore, retention and roll-ups (raw heartbeats for days, summaries for years), time zones, and what is deleted when a customer leaves. The box keeps its SQLite file as it is.
+
+3. **Integrate with the existing systems.** The owner must list which systems the company already uses (see the questions in section 12). Likely places, to be confirmed one by one and not assumed:
+   - customer and contract records (which cabinet belongs to which customer, service contract and expiry dates),
+   - invoicing and accounting (for example annual maintenance billing),
+   - a ticket or service desk: an "AED not ready" event should be able to open a ticket and close it when the AED is ready again,
+   - the WhatsApp, email and SMS providers already paid for,
+   - single sign-on for staff (Google or Microsoft accounts) instead of one more password,
+   - a documented API with API keys and webhooks, so customers can read the status of their own cabinets.
+
+4. **Other things the team should plan** (our suggestions):
+   - an API specification (OpenAPI), versioned from day one, so old boxes keep working after the centre changes;
+   - a separate test copy of the centre (staging) and automatic build and test on every push to GitHub;
+   - separate customers cleanly (multi-tenant): one customer must never see another's cabinets, snapshots or calls;
+   - privacy: camera pictures and microphone data are personal data in some places. Decide what is stored, for how long, who can see it, and get the India and Malaysia legal review before the first customer;
+   - monitoring and backups of the centre itself, a written runbook, and an on-call plan (who is woken up when the centre or many boxes go offline);
+   - remote support tools: pull logs from a box, restart a service, see its settings, without logging in to each box;
+   - load test with the 100-cabinet simulator before the first pilot, and agree service levels with the customers (how fast an Offline alert must arrive, what uptime the centre promises);
+   - data export for customers (CSV and PDF reports), and a plan for the data when a cabinet is moved or a Pi is replaced.
+
 ---
 
 ## 8. Things to keep as they are
@@ -266,6 +299,7 @@ Wiring pictures are in `docs/img/`.
 4. **Which companies and how many cabinets** are in the first pilot, and do they use Wi-Fi, Ethernet or 4G?
 5. **Which laws apply** in India and Malaysia to the call feature and to recording in shared spaces?
 6. **Will Defibtech help** with the front "check pads" light as a second signal?
+7. **Which systems does the company already use** (customer records, invoicing, ticket or service desk, WhatsApp, email and SMS providers, staff sign-in), and which of them must the central system connect to first?
 
 ---
 
