@@ -229,8 +229,8 @@ On the Pi (checked 17 Nov): 16 MB of data, 15% of a 29 GB card used. History and
 | Pads and battery tracking | Done |
 | Defibtech double-blink and chirp-window logic | Done, tested with sample data; real AED data pending |
 | Microphone (INMP441) | Working |
-| Beep detector calibration | Pending |
-| Camera | Not working until the correct cable arrives |
+| Beep detector calibration | Done (owner report, 2026-11-24) |
+| Camera | Correct cable fitted (owner report, 2026-11-24) |
 | Call button | Wired; test and software pending |
 | Door sensor, speaker and amplifier, call feature | Parts to buy; not built |
 | Central system | Designed, not built |

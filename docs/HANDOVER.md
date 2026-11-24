@@ -77,13 +77,13 @@ Everything is in the GitHub repository (private): `thinkhealthcareandsafety/aed-
 **Works (tested on real hardware unless noted)**
 
 - Status light and beep detection, alerts, the dashboard, expiry reminders, secure access over Tailscale, backup and restore, the I2S microphone, the door switch (on the bench), the installer.
+- Camera on the new Pi: the correct 15-pin ribbon cable is fitted (owner report, 2026-11-24).
+- Beep detector for the new microphone: calibration run done (owner report, 2026-11-24).
 
 **Not finished or not working yet**
 
 | Item | State |
 |---|---|
-| Camera on the new Pi | Waiting for the correct 15-pin ribbon cable. Until then the box cannot see the light. |
-| Beep detector for the new microphone | Works, but needs a calibration run next to the real AED (a temporary setting is in use). |
 | Call button, speaker, calling the company's team | Wired or planned, **not built**. |
 | **Central system for many cabinets** | **Does not exist. This is your main job.** |
 | Many users with roles | Not built. Today there is one shared password. |
@@ -222,7 +222,7 @@ Each task says what "done" means. Effort is a rough guess: S about days, M about
 | Part | What we use | Note |
 |---|---|---|
 | Computer | Raspberry Pi 3B+ (1 GB) | Replaced a Pi Zero W (too slow). |
-| Camera | Pi camera (OV5647) | Needs a 15-pin ribbon cable on the 3B+. A wide-angle camera is a possible upgrade. |
+| Camera | Pi camera (OV5647) | 15-pin ribbon cable fitted on the 3B+. A wide-angle camera is a possible upgrade. |
 | Microphone | INMP441 (I2S, digital) | A USB microphone also works. |
 | Door sensor | Reed switch, GPIO17 and GND (pins 11 and 9) | Works. |
 | Call button | Push button, GPIO27 and GND (pins 13 and 14) | Wired, no software yet. |

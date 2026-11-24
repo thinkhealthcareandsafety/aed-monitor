@@ -59,7 +59,7 @@ Git-ignored runtime files: `aedmon_config.json` (settings and secrets, mode 0600
 | Part | State |
 |---|---|
 | Raspberry Pi **3B+** (1 GB), Raspberry Pi OS, host name `aedpi` | Running. The old **Pi Zero W** is retired; both were called `aedpi` and the 3B+ came up with the Zero W's settings, data and Tailscale identity (probably the same SD card). Only one Pi may be switched on with that Tailscale identity. |
-| Camera: Raspberry Pi camera, **OV5647** (5 MP) | **Not working on the 3B+**: its Zero W cable has the narrow 22-pin end; the 3B+ needs a standard 15-pin to 15-pin ribbon (ordered). Monitor reports `CAMERA_ERROR` and `camstuck`. |
+| Camera: Raspberry Pi camera, **OV5647** (5 MP) | The Zero W cable has the narrow 22-pin end and did not fit; the standard 15-pin to 15-pin ribbon is now fitted (owner report, 2026-11-24). |
 | Microphone: **INMP441** I2S MEMS (two units, one connected, soldered) | **Working.** Overlay `dtoverlay=googlevoicehat-soundcard` and `dtparam=i2s=on` in `/boot/firmware/config.txt`. Card `sndrpigooglevoi`. Setting `audio.device = plughw:CARD=sndrpigooglevoi,DEV=0`. Left channel only (L/R tied to GND), so the right channel is always 0. |
 | USB microphone (C-Media) | Works, unplugged; fallback. Card numbers change, so always address cards by name. |
 | Push button R13-507 | Wired to GPIO27 and GND (test pending, no software yet). |
@@ -147,7 +147,7 @@ Quality bar met on 2026-11-14: WCAG 2.x AA checked with axe-core across all six 
 
 Settings live in `aedmon_config.json` (merged over `DEFAULT_CONFIG` in `aedmon.py`, validated against `RANGES`). Groups: `site` (name, location, AED model, serial, installed, last service, contact, pads and battery expiry), `camera`, `detection`, `audio`, `alerts` (telegram, whatsapp, email, webhook), `web`, `storage`. Secrets (`token`, `apikey`, `password`) are masked in the API and never committed.
 
-Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.device` `plughw:CARD=sndrpigooglevoi,DEV=0`, `audio.min_rms` 30 (temporary, until calibrated), `web.host` `127.0.0.1` (secure access on), `web.on_demand` true.
+Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.device` `plughw:CARD=sndrpigooglevoi,DEV=0`, `audio.min_rms` 30 before calibration (the calibrated value was not reported; check `aedmon_config.json`), `web.host` `127.0.0.1` (secure access on), `web.on_demand` true.
 
 ---
 
@@ -171,8 +171,8 @@ Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.de
 Working: monitor running on the 3B+ (booted from a USB pen drive after the SD card died; this Pi is `aedpi-1` in Tailscale because the old `aedpi` entry still exists and should be removed in the Tailscale admin page), door sensor (reed switch, 4.4.0 code merged into 4.6.0), dashboard reachable over Tailscale HTTPS, INMP441 microphone recording and detecting sound, alerts reaching WhatsApp, expiry tracking, new Defibtech handling (double blink, chirp window), docs on GitHub.
 
 Broken or unfinished:
-1. **Camera**: no picture on the 3B+ until the 15-pin ribbon cable arrives. The status light is therefore not monitored right now and the monitor keeps sending `CAMERA_ERROR` and `camstuck` alerts.
-2. **Beep detector not calibrated for the INMP441.** With the quiet microphone, false beeps of loudness 4 to 16 were logged. `audio.min_rms` was set to 30 as a stopgap; commit `ce3e186` added the absolute minimum to the numpy path. Next step: run `beepcal.py --device plughw:CARD=sndrpigooglevoi,DEV=0` for about 40 minutes next to the AED while it chirps, then `--write`.
+1. **Camera**: done. The 15-pin ribbon cable is fitted (owner report, 2026-11-24). Details of the LED box and Auto-find were not reported to the AI session; check the dashboard if unsure.
+2. **Beep detector calibration for the INMP441: done** (owner report, 2026-11-24). Background: with the quiet microphone, false beeps of loudness 4 to 16 were logged; `audio.min_rms` was set to 30 as a stopgap and commit `ce3e186` added the absolute minimum to the numpy path. The final settings written by `beepcal.py --write` were not reported to the AI session.
 3. **Button**: wired, `pinctrl` test not yet reported, no software.
 4. **Door sensor: built in 4.4.0** (reed switch on GPIO17 and GND; `pinctrl` polling, debounce, events, left-open warning, Cabinet card, Settings section; switch tested on the bench, enable with `door.enabled`). **Speaker and amplifier, call feature (baresip: safety rules in `callmgr.py` and driver `baresip_ctl.py` written; no SIP account yet, dial untested on the Pi, call list and button not built), false-alarm button, maintenance log**: not built.
 5. **Storage failure on 2026-11-19:** the SD card of the 3B+ died (no boot on a 3B+ or a Zero W; only its boot partition could be read). The Pi was rebuilt on a USB pen drive (Pi 3B+ can boot from USB; Raspberry Pi OS Lite 32-bit, Debian 13). The settings and history were not backed up off the Pi, which is why `backup.sh` and `restore.sh` now exist. For the cabinet use a high-endurance SD card or a USB SSD, and keep backups on the laptop.
