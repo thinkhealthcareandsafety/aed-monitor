@@ -65,6 +65,7 @@
  <div class="checks4" id="checks"></div>
  <div class="card hidden" id="setup"></div>
  <div class="grid2">
+  <div class="stack">
   <div class="card" id="livecard"><h2><i class="ic" data-ic="video"></i>Live camera <span class="grow"></span>
     <span class="toolbar" role="toolbar" aria-label="Camera tools">
      <button class="tbtn" id="b-find" title="Locate the status light by itself"><i class="ic" data-ic="target"></i><span>Auto-find</span></button>
@@ -92,6 +93,9 @@
    <canvas class="strip" id="strip"></canvas><div class="axis"><span>60 s ago</span><span>now</span></div>
    <div class="legend"><span><i style="background:#2DD4A0"></i>Green flash</span><span><i style="background:#E5484D"></i>Red flash</span><span><i style="background:#A78BFA"></i>Colour unclear</span><span><i style="background:#9FE8CF"></i>Green on</span><span><i style="background:#F4A6A8"></i>Red on</span><span><i style="background:#4A5568"></i>Off</span></div>
   </div>
+  <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
+  <div class="card" id="fccard"><h2><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></h2><div class="sumbar" id="fcbar"></div></div>
+  </div>
   <div class="stack">
    <div class="card"><h2>This cabinet <span class="grow"></span><button class="btn sm" data-set="site">Edit</button></h2><div class="cab" id="cab"></div></div>
    <div class="card"><h2>Last 24 hours</h2><div class="cw"><canvas class="chart h50" id="day"></canvas></div>
@@ -99,10 +103,6 @@
    <div class="card"><h2>Recent events <span class="grow"></span><button class="btn sm" data-go="events">All events</button></h2><ul class="events" id="recent"></ul></div>
    <div class="card"><h2>Beeps heard <span class="grow"></span><a class="btn sm" href="/api/beeps.csv" download>Download CSV</a></h2><div class="muted" id="beepsum"></div><ul class="events" id="beeplist"></ul></div>
   </div>
- </div>
- <div class="grid2c">
-  <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
-  <div class="card" id="fccard"><h2><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></h2><div class="sumbar" id="fcbar"></div></div>
  </div>
  <details class="card dh" id="devhealth"><summary><i class="ic" data-ic="server"></i>Device health <span class="pill" id="dh-state"></span><span class="grow"></span><span class="pill" id="dh-fps"></span><span class="pill" id="dh-cpu"></span><span class="pill" id="dh-temp"></span><span class="pill" id="dh-net"></span></summary><div class="kpis" id="kpis"></div></details>
  <div class="card"><details class="guide" id="guide"><summary><i class="ic" data-ic="info"></i>What do the statuses mean?</summary><div id="guidebody" style="margin-top:10px"></div></details></div>

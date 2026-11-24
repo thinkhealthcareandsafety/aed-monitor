@@ -38,11 +38,11 @@ function drawStrip(){if(!S)return;const c=$('strip'),k=cx(c);if(!k)return;const{
 let DAY=null;
 async function loadDay(){if(tab!=='overview')return;try{const T=await api('/api/trends?hours=24');DAY=T;drawDay()}catch(e){}clearTimeout(loadDay.h);loadDay.h=setTimeout(loadDay,60000)}
 function drawDay(){if(DAY&&tab==='overview')statusBars($('day'),DAY.status,DAY.bucket,DAY.since,DAY.now)}
-async function loadRecent(){if(tab!=='overview')return;try{const ev=await api('/api/events?limit=7');
+async function loadRecent(){if(tab!=='overview')return;try{const ev=await api('/api/events?limit=5');
  $('recent').innerHTML=ev.map(e=>'<li class="'+esc(e.level)+'"><span class="dot"></span><span class="sr">'+esc(e.level)+': </span><div><div>'+esc(e.message)+'</div><div class="t">'+tm(e.ts)+'</div></div></li>').join('')||'<li class="muted">No events yet</li>'}catch(e){}
  try{const b=await api('/api/beeps?limit=200');BEEPS=b;renderChecks();const g=b.slice(0,40).map(x=>x.gap).filter(x=>x&&x<600).sort((p,q)=>p-q);
   $('beepsum').textContent=b.length?b.length+' beeps logged'+(g.length?' · usual gap '+g[g.length>>1].toFixed(1)+' s':''):'None yet. The microphone listens all the time ('+(window.AUD||'')+').';
-  $('beeplist').innerHTML=b.slice(0,8).map(x=>'<li class="info"><span class="dot"></span><div><div>'+x.dur.toFixed(2)+' s · '+x.freq+' Hz · loudness '+x.rms+(x.gap?' · '+x.gap.toFixed(1)+' s after previous':'')+'</div><div class="t">'+tm(x.ts)+'</div></div></li>').join('')}catch(e){}
+  $('beeplist').innerHTML=b.slice(0,4).map(x=>'<li class="info"><span class="dot"></span><div><div>'+x.dur.toFixed(2)+' s · '+x.freq+' Hz · loudness '+x.rms+(x.gap?' · '+x.gap.toFixed(1)+' s after previous':'')+'</div><div class="t">'+tm(x.ts)+'</div></div></li>').join('')}catch(e){}
  clearTimeout(loadRecent.h);loadRecent.h=setTimeout(loadRecent,10000)}
 function redrawAll(){drawStrip();drawOverlay();drawDay();if(tab==='trends')drawTrends();if(tab==='system'&&SYS)renderSystem()}
 addEventListener('resize',()=>{clearTimeout(redrawAll.h);redrawAll.h=setTimeout(redrawAll,120)});
