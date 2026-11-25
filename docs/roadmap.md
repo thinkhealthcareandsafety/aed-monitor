@@ -18,7 +18,7 @@
 7. ~~Door sensor code (GPIO17) and the Cabinet card~~ (done in 4.4.0)
 8. Alert escalation and acknowledgement
 9. False-alarm button and weekly false-alarm rate
-10. Maintenance log and "due soon" list
+10. Maintenance log and "due soon" list. Base it on the Defibtech operator's checklist (DDU-2000 manual p. 29, 34): ASI flashing green; unit and accessories free of damage and dirt; pad and battery expiry dates; spare battery pack and pads available; **after each use**: run a manual self-test, replace the pads, download the data log (data card or USB with DefibView) and give it to the care provider. Never automate the manual self-test (it uses about one shock of battery energy).
 11. Automated tests saved in the repo (detector, server, UI) and a 10-site simulation
 12. Installation guide, service manual, privacy note, legal review (India, Malaysia)
 13. Support tools: remote logs, runbook, monitoring of the central system
