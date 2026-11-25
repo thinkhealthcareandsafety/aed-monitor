@@ -1,0 +1,24 @@
+# Cabinet temperature and humidity sensor
+
+Status: **design, not built** (2026-11-25). Goal: know the air temperature and humidity around the AED and alert before they leave the AED's allowed range.
+
+## Hardware
+- Sensor: **SHT31 or SHT40 (I2C)** recommended (about ±0.3 °C, ±2 % RH). BME280 or AHT20 are possible. Avoid DHT22 (timing-sensitive, unreliable on Linux).
+- Wiring on the 40-pin header (physical pins; 3.3 V only, never 5 V): VIN to pin 17 (3.3 V, pin 1 is the microphone's), GND to pin 20, SDA to pin 3 (GPIO2), SCL to pin 5 (GPIO3). No clash with the INMP441 microphone (pins 12, 35, 38, 40), the door sensor (pins 9, 11), the call button (pins 13, 14) or the speaker amplifier plan.
+- Wire it with the Pi properly shut down (with someone at the Pi; if the power guard is on, unmask `poweroff.target` first, see COMMANDS.md).
+- Placement: in the cabinet near the AED, away from the Pi and any vent (the Pi heats its surroundings). Cable 30 to 50 cm (I2C at 100 kHz). The monitor's existing "Temperature" tile is the Pi's own CPU temperature: relabel it "Pi temperature".
+
+## Pi set-up (one step at a time for the owner)
+`dtparam=i2c_arm=on` in `/boot/firmware/config.txt` (next to the existing I2S lines), reboot (`sudo reboot`, never poweroff remotely), `sudo apt install -y i2c-tools`, then `i2cdetect -y 1` should show the sensor (SHT31 usually 0x44 or 0x45, SHT40 0x44, BME280 0x76 or 0x77). `install-pi.sh` should get a `--climate` option later.
+
+## Software plan
+- Setting group `climate`: `enabled`, `sensor` (`sht3x`, later `bme280`, `aht20`), `bus` 1, `address` 0x44, `interval` 30 s, temperature offset and humidity offset (calibration), thresholds `temp_warn_low` 5, `temp_crit_low` 0, `temp_warn_high` 45, `temp_crit_high` 50 (°C), `hum_warn_high` 90 %, `hum_crit_high` 95 %, and a delay (about 10 min) before an alert so a short spike does not alarm; hysteresis to clear. Defaults come from the Defibtech DDU-2000 manual (operating and storage 0 to 50 °C, 5 to 95 % RH non-condensing, p. 53); they must become part of the AED profile (`docs/aed-profiles.md`) because other models differ.
+- A reader thread like the door sensor, standard library only (open `/dev/i2c-1`, `I2C_SLAVE` ioctl, no extra Python packages). SHT3x single shot: write 0x24 0x00, wait about 15 ms, read 6 bytes (temperature 2 bytes + CRC, humidity 2 bytes + CRC); T = -45 + 175 * raw / 65535, RH = 100 * raw / 65535; check the CRC-8 (polynomial 0x31, init 0xFF) and reject bad readings. Notice `climateerr` after several failed reads.
+- Also compute the dew point and warn when the cabinet temperature is within about 2 °C of it (condensation risk).
+- Storage: a per-minute table (average, minimum, maximum of both values) next to `sysmin`, same retention.
+- Dashboard: Overview "Cabinet" check card shows the climate (replace "door ... Wi-Fi" line or add a second line); Trends charts for temperature and humidity; events for threshold crossings; the Settings section "Climate"; the report and CSV get the values; `/api/state` gets a `climate` object.
+- Alert text must say what to do (move the AED, check the air conditioning or the sun on the cabinet, silica gel or a heater for humidity).
+- Tests: a fake I2C device (CRC, conversion, error handling), threshold and hysteresis logic with a fake clock, the dashboard through `tests/ui_check.js`.
+
+## Questions for the owner
+Which sensor is available, how long a cable is needed, whether cabinets are in the sun or air-conditioned (sets the thresholds), and whether a heater or fan should ever be switched by the monitor (not planned).
