@@ -1,6 +1,6 @@
 # AED Monitor: full project context (for another AI, Cursor, or a new developer)
 
-Read this file first. It explains what the product is, how it works end to end, what exists in the code, what the hardware is, what works today, what is broken or unfinished, and how the owner likes to work. Last updated 2026-11-20 (software version 4.6.0). Keep it updated in the same commit as any change that makes it wrong.
+Read this file first. It explains what the product is, how it works end to end, what exists in the code, what the hardware is, what works today, what is broken or unfinished, and how the owner likes to work. Last updated 2026-11-25 (software version 4.8.0). Keep it updated in the same commit as any change that makes it wrong.
 
 Never put passwords, tokens, API keys, phone numbers, tailnet names or IP addresses into this repository. `aedmon_config.json` and `data/` are git-ignored on purpose.
 
@@ -166,18 +166,24 @@ Current Pi settings worth knowing (not secrets): `audio.enabled` true, `audio.de
 
 ---
 
-## 9. Current status (2026-11-20)
+## 9. Current status (2026-11-25, version 4.8.0)
 
-Working: monitor running on the 3B+ (booted from a USB pen drive after the SD card died; this Pi is `aedpi-1` in Tailscale because the old `aedpi` entry still exists and should be removed in the Tailscale admin page), door sensor (reed switch, 4.4.0 code merged into 4.6.0), dashboard reachable over Tailscale HTTPS, INMP441 microphone recording and detecting sound, alerts reaching WhatsApp, expiry tracking, new Defibtech handling (double blink, chirp window), docs on GitHub.
+**Working and checked on the real Pi 3B+** (it booted from a USB pen drive after its SD card died; it is `aedpi-1` in Tailscale):
+- Monitor, dashboard over Tailscale HTTPS (version 4.7.0 "operations console" layout: Overview, Cabinets, Events, Calls, Trends, Snapshots, System, Settings), WhatsApp alerts, expiry tracking, Defibtech double-blink and chirp-window handling, INMP441 microphone, the camera (15-pin ribbon cable fitted, owner report), the beep calibration (done, owner report; values not recorded here), the door sensor code (bench).
+- **Calls:** a call from the Pi to a Linphone phone was established with sound while the monitor kept running (2026-11-24). Facts of the working setup (no secrets): baresip 4.13.0 built from source in `/usr/local` (`./build-baresip.sh`); service `aed-baresip` (`./setup-calls.sh`); settings in `~/.baresip` (control port on 127.0.0.1:4444, `net_interface wlan0`, SRTP mandatory, G.711, player `alsa,null`); the SIP account line in `~/.baresip/accounts` (mode 600, never in git) **must contain `transport=udp`** (TLS made every call fail with "Function not implemented"); the shared microphone in `~/.asoundrc` (the owner's own `mic_shared` + `mic_plug` stay; `aedmic_call` is the louder left-channel copy for calls, gain 8); the monitor's `audio.device` is `mic_plug`. Full story and the ruled-out causes: `docs/calls.md`.
 
-Broken or unfinished:
-1. **Camera**: done. The 15-pin ribbon cable is fitted (owner report, 2026-11-24). Details of the LED box and Auto-find were not reported to the AI session; check the dashboard if unsure.
-2. **Beep detector calibration for the INMP441: done** (owner report, 2026-11-24). Background: with the quiet microphone, false beeps of loudness 4 to 16 were logged; `audio.min_rms` was set to 30 as a stopgap and commit `ce3e186` added the absolute minimum to the numpy path. The final settings written by `beepcal.py --write` were not reported to the AI session.
-3. **Button**: wired, `pinctrl` test not yet reported, no software.
-4. **Door sensor: built in 4.4.0** (reed switch on GPIO17 and GND; `pinctrl` polling, debounce, events, left-open warning, Cabinet card, Settings section; switch tested on the bench, enable with `door.enabled`). **Speaker and amplifier, false-alarm button, maintenance log**: not built. **Call feature**: software built in 4.8.0 (`callmgr.py`, `baresip_ctl.py`, `callflow.py`, the button in `aedmon.py`, the Calls page); bench-tested to ringing and answering with a free Linphone account; sound in calls, microphone sharing, baresip as a service and a provider for real phone numbers are still open, see `docs/calls.md`.
-5. **Storage failure on 2026-11-19:** the SD card of the 3B+ died (no boot on a 3B+ or a Zero W; only its boot partition could be read). The Pi was rebuilt on a USB pen drive (Pi 3B+ can boot from USB; Raspberry Pi OS Lite 32-bit, Debian 13). The settings and history were not backed up off the Pi, which is why `backup.sh` and `restore.sh` now exist. For the cabinet use a high-endurance SD card or a USB SSD, and keep backups on the laptop.
-6. A notice may repeat in the log every 2 s (the `mic` notice flapped between set and cleared). Worth fixing.
-6. `loud_x` and `min_rms` logic for different microphones needs a per-microphone calibration step documented.
+**Built but not yet tested on real hardware:** the call button itself (hold GPIO27 for 3 s, then the contacts of the call list are called in order; `callflow.py`, `aedmon.py`), the Calls page contact list on the Pi, the `--shared-mic` gain (8 is a first guess; the owner has not said whether it is too quiet or too loud).
+
+**Not built yet:**
+- **Camera duty cycle with dead-AED detection** (designed, waiting for the owner's schedule choice): microphone always on; camera awake for short windows (suggested about 1 min every 10 min, owner proposed 5 min every hour, both settings); camera on continuously on a chirp, a non-Ready status, door opening, button press, restart or live view; dashboard says "camera asleep, next check at ...". Reason: per the Defibtech DDU-2000 manual a dead or missing battery makes the status light dark and the AED silent, so only the camera can see it (`docs/defibtech-signals.md`).
+- Speaker and MAX98357A amplifier (then drop `--null-player`); a SIP provider or the company phone system to call real phone numbers (the free Linphone account only reaches other Linphone addresses); false-alarm button; maintenance log (use the manufacturer's checklist, see `docs/roadmap.md` item 10); central system, accounts and roles, signed updates, hardware watchdog and soak test, cabinet temperature and humidity sensor (alerts near 5 and 45 °C), power-cut alert, alert escalation, installation wizard (see the feature list in the owner conversations and `docs/HANDOVER.md` section 7.1).
+- 4G module: decided **not for now** (add later as an option for sites without good Wi-Fi).
+
+**Known weak points:** the temporary default dashboard password `pi@1122` for new units is in the code (owner decision 2026-11-21; replace with a `--set-password` command, never commit a real secret); a notice may repeat in the log every 2 s (the `mic` notice flapped); `loud_x` and `min_rms` need a per-microphone calibration step; the `build-baresip.sh` build takes 15 to 25 minutes on the Pi and needs internet.
+
+**Owner decisions pending:** camera duty-cycle schedule; who answers the button calls and with which provider; microphone loudness; whether to apply the power guard on every remote Pi (`sudo systemctl mask poweroff.target halt.target`, the owner was given the line); Defibtech questions (does the DDU-100 match the DDU-2000 manual, is the data log or status readable without the PC program).
+
+**Sources the AI has used:** the Defibtech DDU-2000 series user manual (DAC-U2510EN-BF rev H) is summarised in `docs/defibtech-signals.md` (the PDF is not in the repository; our bench unit is a DDU-100, so check differences). The AI session cannot reach the Pi: everything on the Pi is run by the owner.
 
 ---
 
