@@ -287,3 +287,4 @@ details.dh>summary .ic{color:var(--accent-t)}
 .sumchip.ok{--lvl:var(--ok)}.sumchip.warning{--lvl:var(--warning)}.sumchip.critical{--lvl:var(--critical)}.sumchip.info{--lvl:var(--info)}
 .sumchip small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 .btnlive{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:800;padding:6px 0 10px}
+#climkpis{grid-template-columns:repeat(2,minmax(0,1fr))}

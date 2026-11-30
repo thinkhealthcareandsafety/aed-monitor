@@ -20,6 +20,13 @@ function drawTrends(){if(!TD||tab!=='trends')return;const T=TD,t0=T.since,t1=T.n
  const sp=i=>T.sys.map(r=>[r[0],r[i]]);
  plot($('c-cpu'),{t0,t1,bucket:b,yMin:0,yMax:100,fmt:v=>Math.round(v)+'%',lines:[{y:90,color:'--critical'}],series:[{name:'Whole Pi',color:'--accent',pts:sp(2)},{name:'Monitor',color:'#A78BFA',pts:sp(8)}]});
  plot($('c-load'),{t0,t1,bucket:b,yMin:0,dec:1,lines:[{y:2,color:'--warning'}],series:[{name:'Load',color:'--accent',pts:sp(1)}]});
+ const cp=i=>(T.climate||[]).map(r=>[r[0],r[i]]),cOn=!!(CFG&&CFG.climate&&CFG.climate.enabled)||(T.climate||[]).length>0,cL=CFG&&CFG.climate?CFG.climate:null;
+ $('tc-clim').classList.toggle('hidden',!cOn);$('tc-hum').classList.toggle('hidden',!cOn);
+ if(cOn){plot($('c-ctemp'),{t0,t1,bucket:b,dec:1,unit:' °C',lines:cL?[{y:cL.temp_high_warn,color:'--warning'},{y:cL.temp_high_crit,color:'--critical'},{y:cL.temp_low_warn,color:'--warning'},{y:cL.temp_low_crit,color:'--critical'}]:[],
+   series:[{name:'Lowest',color:'--muted',pts:cp(2)},{name:'Highest',color:'--muted',pts:cp(3)},{name:'Average',color:'--accent',pts:cp(1)}]});
+  plot($('c-chum'),{t0,t1,bucket:b,yMin:0,yMax:100,fmt:v=>Math.round(v)+'%',unit:' %',dec:0,lines:cL?[{y:cL.hum_high_warn,color:'--warning'},{y:cL.hum_high_crit,color:'--critical'}]:[],
+   series:[{name:'Lowest',color:'--muted',pts:cp(5)},{name:'Highest',color:'--muted',pts:cp(6)},{name:'Average',color:'--info',pts:cp(4)}]});
+  $('c-cnone').textContent=(T.climate||[]).length?'':'No readings yet.'}
  plot($('c-temp'),{t0,t1,bucket:b,dec:0,unit:' °C',lines:[{y:70,color:'--warning'},{y:80,color:'--critical'}],series:[{name:'Temperature',color:'--warning',pts:sp(4)}]});
  plot($('c-mem'),{t0,t1,bucket:b,yMin:0,yMax:100,fmt:v=>Math.round(v)+'%',lines:[{y:90,color:'--warning'}],series:[{name:'Memory used',color:'--info',pts:sp(3)}]});
  plot($('c-wifi'),{t0,t1,bucket:b,yMin:-100,yMax:-30,unit:' dBm',lines:[{y:-70,color:'--warning'},{y:-80,color:'--critical'}],series:[{name:'Signal',color:'--ok',pts:sp(5)}]});

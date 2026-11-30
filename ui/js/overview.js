@@ -1,7 +1,7 @@
 "use strict";
 /* Overview page: live state polling and the cards (status, checks, setup, cabinet, device health). (one of the dashboard modules; classic script, loaded in the order given in dashboard.html) */
 /* ---------- live state ---------- */
-const HIST={cpu:[],temp:[],mem:[],load:[],fps:[],wifi:[]};let failures=0,lastOk=0,lastTitle=null;
+const HIST={cpu:[],temp:[],mem:[],load:[],fps:[],wifi:[],ct:[],ch:[]};let failures=0,lastOk=0,lastTitle=null;
 async function poll(){
  try{const wasOff=failures>0;S=await api('/api/state');failures=0;lastOk=Date.now();$('conn').className='pill';$('conn').lastChild.textContent=S.demo?'Live (demo)':'Live';$('offline').classList.add('hidden');if(wasOff)announce('Back online.');pageOK('overview');render();}
  catch(e){failures++;$('conn').className='pill off';$('conn').lastChild.textContent='Offline';$('offline').classList.remove('hidden');$('offtext').textContent='Offline: cannot reach the monitor. '+(lastOk?'Showing data from '+new Date(lastOk).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.':'No data has loaded yet.');if(failures===1)announce('Dashboard offline. Cannot reach the monitor.');
@@ -11,7 +11,7 @@ async function poll(){
 function push(k,v){if(v==null)return;const a=HIST[k];a.push(v);if(a.length>90)a.shift()}
 function setKpi(id,val,sub,lvl,spark){let el=$('k-'+id);if(!el)return;el.className='kpi '+(lvl||'');el.querySelector('.kv').textContent=val;el.querySelector('.ks').textContent=sub||'';{const lv=el.querySelector('.klv');lv.textContent=lvl==='critical'?'Problem':lvl==='warning'?'Check':'OK';lv.classList.toggle('sr',!(lvl==='critical'||lvl==='warning'))}
  if(spark&&HIST[spark])drawSpark(el.querySelector('canvas'),HIST[spark],lvl)}
-const KPIS=[['last','zap','Last flash'],['period','clock','Flash period'],['fpm','activity','Flashes / min'],['cam','video','Camera'],['cpu','cpu','CPU'],['mem','layers','Memory'],['temp','temp','Temperature'],['wifi','wifi','Wi-Fi signal'],['disk','disk','Storage'],['sound','mic','Sound'],['alerts','bell','Alerts'],['up','activity','Monitor running']];
+const KPIS=[['last','zap','Last flash'],['period','clock','Flash period'],['fpm','activity','Flashes / min'],['cam','video','Camera'],['cpu','cpu','CPU'],['mem','layers','Memory'],['temp','temp','Pi temperature'],['wifi','wifi','Wi-Fi signal'],['disk','disk','Storage'],['sound','mic','Sound'],['alerts','bell','Alerts'],['up','activity','Monitor running']];
 $('kpis').innerHTML=KPIS.map(k=>'<div class="kpi" id="k-'+k[0]+'"><div class="kt">'+ico(k[1],15)+k[2]+'<span class="klv sr"></span></div><div class="kv">-</div><div class="ks"></div><canvas></canvas></div>').join('');
 const thr=(v,w,c)=>v==null?'':v>=c?'critical':v>=w?'warning':'ok';
 function render(){
@@ -47,7 +47,7 @@ function render(){
  $('t-zoom').textContent=S.zoomed?'Zoom out':'Zoom in';$('b-find').disabled=!!S.finding||!!edit;
  $('vmsg').style.display=live&&noPic?'flex':'none';
  if(!edit)$('hint').textContent=S.finding?'Searching for the light... '+S.finding+' s. Keep the camera still.':(S.find_result||(S.roi?'The box shows where the status light is watched.':'Press Adjust box and drag around the AED status light, or press Auto-find light.'));
- renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();renderForecast();
+ renderClimate();renderChecks();renderSetup();renderCab();devSummary();renderSummary();renderCam();renderForecast();
  if(tab==='cabinets')renderCabinets();if(tab==='calls')callLive();
  if(tab==='overview'){drawOverlay();drawStrip()}}
 $('notices').onclick=async e=>{if(e.target.dataset.rebase!==undefined){await api('/api/rebase',{});toast('OK. The current view is now the reference.')}
@@ -69,12 +69,30 @@ function renderChecks(){if(!S)return;const sy=S.sys||{},sd=S.system||{},ex=S.exp
   c3=chkCard('Pads & battery',worst(items.map(x=>x[1].level)),n[1].days<=0?'Expired':n[1].days+' days',n[0]+' '+daysTxt(n[1].days),o?o[0]+' '+daysTxt(o[1].days):(p.days==null?'Battery date only':'Pad date not set'))}
  const uv=sd.throttled&1,uv2=sd.throttled&0x10000,hot=sy.temp!=null&&sy.temp>=80,dr=S.door||{};
  let cl=uv||hot?'critical':uv2||(sy.temp!=null&&sy.temp>=70)?'warning':'ok',cb=uv||hot?'Problem':uv2?'Check':'OK',cv=uv?'Power problem':'Power OK';
+ const cn=(S.notices||[]).filter(n=>/^climate(temp|hum|dew)$/.test(n.key));
+ if(cn.length&&cl!=='critical'){const crit=cn.some(n=>n.level==='critical');cl=crit?'critical':'warning';cb=crit?'Problem':'Check';cv=cn[0].title}
  const hm=t=>dtf(t,{hour:'2-digit',minute:'2-digit'}),openLong=(S.notices||[]).some(n=>n.key==='dooropen');
  let doorTxt='door sensor not set up';
  if(dr.enabled){if(dr.state==='open'){doorTxt='door OPEN since '+hm(dr.since)+(dr.open_for>=60?' ('+dur(dr.open_for)+')':'');if(cl==='ok'){cl=openLong?'warning':'info';cb=openLong?'Check':'Open';cv=openLong?'Door left open':'Door open'}}
   else if(dr.state==='closed')doorTxt='door closed'+(dr.last_open?' · last opened '+hm(dr.last_open):'');else doorTxt='door sensor starting'}
- const c4=chkCard('Cabinet',cl,cb,cv,(sy.temp!=null?sy.temp+' °C · ':'')+(sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm · ':'')+doorTxt);
+ const c4=chkCard('Cabinet',cl,cb,cv,(S.climate&&S.climate.enabled&&S.climate.t!=null?S.climate.t.toFixed(1)+' °C · '+Math.round(S.climate.h)+' % · ':(sy.temp!=null?'Pi '+sy.temp+' °C · ':''))+(sy.wifi_dbm!=null?'Wi-Fi '+sy.wifi_dbm+' dBm · ':'')+doorTxt);
  $('checks').innerHTML=c1+c2+c3+c4}
+const CLIMK=[['ct','temp','Temperature'],['ch','drop','Humidity'],['cdew','info','Dew point'],['crng','activity','Last 24 hours']];
+$('climkpis').innerHTML=CLIMK.map(k=>'<div class="kpi" id="k-'+k[0]+'"><div class="kt">'+ico(k[1],15)+k[2]+'<span class="klv sr"></span></div><div class="kv">-</div><div class="ks"></div><canvas></canvas></div>').join('');
+function renderClimate(){const c=S&&S.climate;if(!c)return;const on=c.enabled;$('climkpis').classList.toggle('hidden',!on);$('clim-off').classList.toggle('hidden',on);
+ if(!on){$('clim-state').innerHTML='';$('clim-state').className='pill';$('clim-off').innerHTML='The temperature and humidity sensor is not set up. Fit the sensor, then switch it on in <button class="btn sm" data-set="climate">Climate sensor settings</button>.';return}
+ const L=c.limits||{};let lt='',lh='';
+ if(c.t!=null){lt=c.t>=L.temp_high_crit||c.t<=L.temp_low_crit?'critical':c.t>=L.temp_high_warn||c.t<=L.temp_low_warn?'warning':'ok';lh=c.h>=L.hum_high_crit?'critical':c.h>=L.hum_high_warn?'warning':'ok'}
+ const dl=c.dew!=null&&c.t!=null&&c.t-c.dew<=2?'warning':c.dew!=null?'ok':'';
+ const w=worst([lt,lh,dl].filter(Boolean)),stale=c.age!=null&&c.age>180,err=c.t==null||stale;
+ const st=$('clim-state');st.className='pill';st.innerHTML='<i style="background:var(--'+(err?'warning':w==='critical'?'critical':w==='warning'?'warning':'ok')+')"></i>'+(c.t==null?(c.error?'Sensor problem':'Starting'):stale?'No recent reading':w==='critical'?'Out of range':w==='warning'?'Check':'In range');
+ push('ct',c.t);push('ch',c.h);
+ const none=c.error?'sensor problem':'waiting';
+ setKpi('ct',c.t==null?'-':c.t.toFixed(1)+' °C',c.t==null?none:'allowed '+L.temp_low_crit+' to '+L.temp_high_crit+' °C',stale?'warning':lt,'ct');
+ setKpi('ch',c.h==null?'-':Math.round(c.h)+' %',c.h==null?none:'limit '+L.hum_high_crit+' %',stale?'warning':lh,'ch');
+ setKpi('cdew',c.dew==null?'-':c.dew.toFixed(1)+' °C',c.dew==null?'':(c.t-c.dew<=2?'condensation risk':(c.t-c.dew).toFixed(1)+' °C below the air'),dl);
+ setKpi('crng',c.min24==null?'-':c.min24.toFixed(1)+' to '+c.max24.toFixed(1)+' °C','lowest and highest');
+ if(c.error&&c.t==null)$('clim-off').classList.remove('hidden'),$('clim-off').textContent=c.error;else if(c.error&&stale)$('clim-off').classList.remove('hidden'),$('clim-off').textContent=c.error}
 function renderSetup(){if(!S)return;const ex=S.expiry||{},st=S.site||{};
  const items=[['Status light found',!!S.roi,'camera','Find the light'],['Alerts set up',S.alerts.channels.length>0,'channels','Set up alerts'],['Cabinet details entered',!!(st.location&&st.aed_model),'site','Enter details'],
   ['Pad and battery dates entered',!!((ex.pads||{}).date&&(ex.battery||{}).date),'site','Enter dates'],['Microphone listening for beeps',!!S.audio.enabled,'sound','Sound settings']];

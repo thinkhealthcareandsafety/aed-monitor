@@ -10,6 +10,7 @@
 #   --hardware-watchdog   the Pi's own watchdog chip reboots the Pi if it freezes completely (test on the bench first)
 #   --no-apt              skip installing packages
 #   --i2s-mic             set up the INMP441 I2S microphone (boot config; settings only if you have none yet)
+#   --climate             switch on I2C for the temperature and humidity sensor (SHT40/SHT31 on pins 3 and 5) and install i2c-tools
 #   --daily-backup        install a daily backup timer (backup.sh, newest 7 kept in ~/aed-backups)
 #   --calls               set up the call system: baresip as a service (runs ./setup-calls.sh; the SIP login is entered with ./set-sip-account.sh)
 #   --dry-run             only show what would be done
@@ -23,7 +24,7 @@
 set -e
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0; CALLS=0
+DRY=0; POWER=0; HWDOG=0; APT=1; I2S=0; DBK=0; CALLS=0; CLIMATE=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
@@ -33,6 +34,7 @@ for a in "$@"; do
     --i2s-mic) I2S=1 ;;
     --daily-backup) DBK=1 ;;
     --calls) CALLS=1 ;;
+    --climate) CLIMATE=1 ;;
     -h|--help) sed -n '2,/^set -e/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "Unknown option: $a (try --help)"; exit 1 ;;
   esac
@@ -94,6 +96,22 @@ if [ "$POWER" = 1 ]; then
   run sudo systemctl mask poweroff.target halt.target
   echo "  Done: 'poweroff' and 'halt' do nothing now, 'sudo reboot' still works."
   echo "  Real power-off with someone on site: sudo systemctl unmask poweroff.target halt.target && sudo poweroff"
+fi
+
+if [ "$CLIMATE" = 1 ]; then
+  say "3e. Temperature and humidity sensor (I2C)"
+  C=/boot/firmware/config.txt; [ -f "$C" ] || C=/boot/config.txt
+  if [ "$APT" = 1 ]; then run sudo apt-get install -y i2c-tools; fi
+  if grep -q '^dtparam=i2c_arm=on' "$C" 2>/dev/null; then
+    echo "  I2C already enabled in $C"
+  elif [ "$DRY" = 1 ]; then
+    echo "  [dry-run] back up $C and append: dtparam=i2c_arm=on"
+  else
+    sudo cp "$C" "$C.bak"
+    printf '\n# Temperature and humidity sensor (I2C)\ndtparam=i2c_arm=on\n' | sudo tee -a "$C" >/dev/null
+    echo "  added to $C (backup: $C.bak). It works after the next reboot (sudo reboot)."
+  fi
+  echo "  After the reboot, with the sensor wired:  i2cdetect -y 1   (the SHT40 shows 44), then switch it on in Settings, Climate sensor."
 fi
 
 if [ "$I2S" = 1 ]; then

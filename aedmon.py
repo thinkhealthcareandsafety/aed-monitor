@@ -53,6 +53,7 @@ import json
 import logging
 import logging.handlers
 import math
+import random
 import os
 import queue
 import re
@@ -71,6 +72,7 @@ import urllib.parse
 import urllib.request
 
 import callmgr   # call-list safety rules (refuses emergency numbers)
+import climate   # cabinet temperature and humidity sensor
 import callflow  # call button: hold detection and calling the contacts in order
 import baresip_ctl  # talks to baresip (VoIP) over its local control port
 from email.message import EmailMessage
@@ -86,7 +88,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.8.0"
+VERSION = "4.9.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -143,6 +145,14 @@ DEFAULT_CONFIG = {
              "gpio": 17,          # GPIO number (physical pin 11); pin 9 is GND
              "open_alert_minutes": 5,   # warn when the door stays open this long
              "invert": False},    # True for a normally-open switch (door shut = open circuit)
+    "climate": {"enabled": False,  # temperature and humidity sensor (SHT4x or SHT3x on I2C: pins 3 and 5)
+                "sensor": "sht4x", "bus": 1, "address": 68,   # 68 = 0x44
+                "interval": 30,   # seconds between readings
+                "temp_offset": 0.0, "hum_offset": 0.0,        # calibration against a reference thermometer
+                # limits from the Defibtech DDU-2000 manual (operating range 0 to 50 C, up to 95 % humidity)
+                "temp_low_warn": 5.0, "temp_low_crit": 0.0, "temp_high_warn": 45.0, "temp_high_crit": 50.0,
+                "hum_high_warn": 90.0, "hum_high_crit": 95.0,
+                "alert_delay_minutes": 10},   # a reading must stay out of range this long before an alert
     "call": {"enabled": False,    # emergency call button (baresip); the list is the company's own team, in order
              "ring_seconds": 30,  # how long to ring one contact before the next one
              "gpio": 27,          # push button between this GPIO (physical pin 13) and GND (pin 14)
@@ -169,6 +179,12 @@ RANGES = {
     "web.port": (1024, 65535), "storage.retention_days": (1, 3650),
     "storage.max_snapshots": (10, 20000),
     "door.gpio": (2, 27), "door.open_alert_minutes": (1, 1440),
+    "climate.bus": (0, 20), "climate.address": (3, 119), "climate.interval": (5, 600),
+    "climate.temp_offset": (-10, 10), "climate.hum_offset": (-20, 20),
+    "climate.temp_low_warn": (-20, 30), "climate.temp_low_crit": (-30, 30),
+    "climate.temp_high_warn": (20, 80), "climate.temp_high_crit": (20, 90),
+    "climate.hum_high_warn": (30, 100), "climate.hum_high_crit": (30, 100),
+    "climate.alert_delay_minutes": (0, 240),
     "call.ring_seconds": (10, 120), "call.gpio": (2, 27), "call.hold_seconds": (1, 10),
 }
 TEMP_DEFAULT_PASSWORD = "pi@1122"   # temporary default for new units; replace with --set-password
@@ -245,6 +261,8 @@ def deep_merge(base, over, path=""):
             out[k] = valid_crop(v)
         elif k == "format":
             out[k] = v if v in ("yuv", "mjpeg") else out[k]
+        elif path == "climate." and k == "sensor":
+            out[k] = v if v in climate.SENSORS else out[k]
         elif path == "call." and k == "list":
             out[k] = callmgr.clean_list(v if isinstance(v, list) else [])[0][:10]
         else:
@@ -355,6 +373,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS sysmin(
                 ts REAL PRIMARY KEY, load1 REAL, cpu REAL, mem REAL, temp REAL,
                 wifi REAL, fps REAL, dropped INTEGER, mon_cpu REAL);
+            CREATE TABLE IF NOT EXISTS climate(
+                ts REAL PRIMARY KEY, t_avg REAL, t_min REAL, t_max REAL,
+                h_avg REAL, h_min REAL, h_max REAL);
             CREATE TABLE IF NOT EXISTS beeplog(
                 ts REAL PRIMARY KEY, dur REAL, freq INTEGER, rms REAL,
                 ratio REAL, gap REAL, kind TEXT);
@@ -388,6 +409,17 @@ class Store:
     def sysminute(self, ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu):
         self._run("INSERT OR REPLACE INTO sysmin VALUES(?,?,?,?,?,?,?,?,?)",
                   (ts, load1, cpu, mem, temp, wifi, fps, dropped, mon_cpu))
+
+    def climate_minute(self, ts, row):
+        self._run("INSERT OR REPLACE INTO climate VALUES(?,?,?,?,?,?,?)", (ts,) + tuple(row))
+
+    def climate_many(self, rows):
+        with self.lock:
+            try:
+                self.db.executemany("INSERT OR REPLACE INTO climate VALUES(?,?,?,?,?,?,?)", rows)
+                self.db.commit()
+            except sqlite3.Error as e:
+                log.error("database error: %s", e)
 
     def beep(self, ts, dur, freq, rms, ratio, gap, kind=""):
         self._run("INSERT OR REPLACE INTO beeplog(ts,dur,freq,rms,ratio,gap,kind) VALUES(?,?,?,?,?,?,?)",
@@ -448,6 +480,9 @@ class Store:
         flashrows = [[round(v, 2) if isinstance(v, float) else v for v in r] for r in self._run(
             "SELECT CAST(ts/? AS INTEGER)*?, SUM(green), SUM(red), AVG(period) FROM minutes "
             "WHERE ts>=? GROUP BY 1 ORDER BY 1", (bucket, bucket, since), fetch=True)]
+        climaterows = [[round(v, 2) if isinstance(v, float) else v for v in r] for r in self._run(
+            "SELECT CAST(ts/? AS INTEGER)*?, AVG(t_avg), MIN(t_min), MAX(t_max), AVG(h_avg), MIN(h_min), MAX(h_max) "
+            "FROM climate WHERE ts>=? GROUP BY 1 ORDER BY 1", (bucket, bucket, since), fetch=True)]
         # one pass over the minutes: outages (consecutive problem minutes) and monitor downtime
         total = ready = problem = down = longest = run = prev = 0
         outages = 0
@@ -472,7 +507,7 @@ class Store:
         incidents = self._run("SELECT COUNT(*) FROM events WHERE ts>=? AND level='critical'", (since,), fetch=True)
         fl = self._run("SELECT SUM(green), SUM(red), AVG(period) FROM minutes WHERE ts>=?", (since,), fetch=True)
         return {"hours": hours, "bucket": bucket, "since": since, "now": now, "status": status_rows,
-                "daily": [daily[k] for k in sorted(daily)], "sys": sysrows, "flash": flashrows,
+                "daily": [daily[k] for k in sorted(daily)], "sys": sysrows, "flash": flashrows, "climate": climaterows,
                 "summary": {"ready_pct": round(100.0 * ready / total, 1) if total else None,
                             "problem_min": problem, "outages": outages, "longest_outage_min": longest,
                             "incidents": incidents[0][0] if incidents else 0,
@@ -498,6 +533,7 @@ class Store:
         self._run("DELETE FROM events WHERE ts<?", (cutoff,))
         self._run("DELETE FROM minutes WHERE ts<?", (cutoff,))
         self._run("DELETE FROM sysmin WHERE ts<?", (cutoff,))
+        self._run("DELETE FROM climate WHERE ts<?", (cutoff,))
         self._run("DELETE FROM beeplog WHERE ts<?", (cutoff,))
 
 
@@ -1231,6 +1267,7 @@ class Monitor:
         self.audio_rms, self.audio_tone = 0.0, None
         self.notices = {}
         self.door = {"state": None, "since": 0.0, "since_wall": 0.0, "last_open": None, "last_close": None}
+        self.climate = {"t": None, "h": None, "dew": None, "ts": 0.0, "error": None, "min24": None, "max24": None}
         self.callstate = {"state": "idle", "since": 0.0, "pressed": False, "last": None, "last_ts": None}
         self.call_busy = threading.Lock()
         self.system = {}
@@ -1381,7 +1418,8 @@ class Monitor:
     def start(self):
         for target, name in ((self._camera_loop, "camera"), (self._analyze_loop, "analyze"),
                              (self._jpeg_loop, "jpeg"), (self._tick_loop, "tick"),
-                             (self._audio_loop, "audio"), (self._door_loop, "door"), (self._call_loop, "callbutton")):
+                             (self._audio_loop, "audio"), (self._door_loop, "door"), (self._call_loop, "callbutton"),
+                             (self._climate_loop, "climate")):
             threading.Thread(target=target, name=name, daemon=True).start()
         if not self.cfg["detection"]["roi"]:
             self.start_find(manual=True)
@@ -1439,6 +1477,78 @@ class Monitor:
             if changed:
                 self._door_changed(changed)
             time.sleep(0.5)
+
+    # ---- cabinet temperature and humidity (SHT4x / SHT3x on the I2C bus) ----
+    def _demo_climate(self, now):
+        """A slow day-night swing with a little noise, so the dashboard has something to show in demo mode."""
+        phase = (now % 86400) / 86400 * 2 * math.pi
+        t = 23.0 + 3.0 * math.sin(phase) + random.uniform(-0.1, 0.1)
+        h = 52.0 - 8.0 * math.sin(phase) + random.uniform(-0.4, 0.4)
+        return round(t, 2), round(h, 2)
+
+    def _climate_loop(self):
+        sensor, key, judge, judge_cfg, minute, mark, fails = None, None, None, None, climate.Minute(), None, 0
+        recent = collections.deque(maxlen=2880)           # 24 h at 30 s: for the lowest and highest values
+        backfilled = False
+        while True:
+            c = self.cfg.get("climate", {})
+            if not c.get("enabled"):
+                if self.climate["t"] is not None or self.climate["error"]:
+                    self.climate.update(t=None, h=None, dew=None, ts=0.0, error=None, min24=None, max24=None)
+                    for n in ("climateerr", "climatetemp", "climatehum", "climatedew"):
+                        self.clear_notice(n)
+                    sensor = judge = None
+                    recent.clear()
+                time.sleep(5)
+                continue
+            newkey = (c["sensor"], c["bus"], c["address"], c["temp_offset"], c["hum_offset"])
+            if sensor is None or key != newkey:
+                key = newkey
+                sensor = climate.I2CSensor(c["sensor"], c["bus"], c["address"], c["temp_offset"], c["hum_offset"])
+            if judge is None or judge_cfg != c:
+                judge, judge_cfg = climate.Judge(c), copy.deepcopy(c)
+            now = time.time()
+            if self.demo and not backfilled:               # demo mode only: a day of history so the charts are not empty
+                backfilled = True
+                top = int(now // 60) * 60
+                rows = []
+                for i in range(1440, 0, -1):
+                    t, h = self._demo_climate(top - i * 60)
+                    rows.append((top - i * 60.0, t, t - 0.2, t + 0.2, h, h - 0.5, h + 0.5))
+                self.store.climate_many(rows)
+            try:
+                t, h = self._demo_climate(now) if self.demo else sensor.read()
+                fails = 0
+                self.clear_notice("climateerr")
+                recent.append((now, t, h))
+                while recent and recent[0][0] < now - 86400:
+                    recent.popleft()
+                ts_ = [r[1] for r in recent]
+                dew = climate.dew_point(t, h)
+                self.climate.update(t=t, h=h, dew=None if dew is None else round(dew, 1), ts=now, error=None,
+                                    min24=min(ts_), max24=max(ts_))
+                if mark is None:
+                    mark = int(now // 60)
+                if int(now // 60) != mark:                 # a new minute: store the one that just ended
+                    row = minute.result()
+                    if row:
+                        self.store.climate_minute(mark * 60.0, row)
+                    minute.reset()
+                    mark = int(now // 60)
+                minute.add(t, h)
+                for k, v in judge.check(now, t, h).items():
+                    if v:
+                        self.set_notice(k, v[0], v[1], v[2])
+                    else:
+                        self.clear_notice(k)
+            except climate.ClimateError as e:
+                fails += 1
+                self.climate["error"] = str(e)
+                if fails >= 5:                              # a few lost readings are normal; a lasting loss is a problem
+                    self.set_notice("climateerr", "warning", "Temperature sensor not working", str(e), alert=False)
+            except Exception:
+                log.exception("climate loop")
+            time.sleep(max(5, int(c.get("interval", 30))))
 
     # ---- emergency call button: hold to call the company's own team (never an emergency number) ----
     def _call_loop(self):
@@ -2700,6 +2810,12 @@ class Monitor:
                       "open_for": round(now - dr["since"]) if dr["state"] == "open" else None,
                       "last_open": dr["last_open"], "last_close": dr["last_close"],
                       "limit_min": dc.get("open_alert_minutes", 5)}
+        cl, cm = self.climate, self.cfg.get("climate", {})
+        st["climate"] = {"enabled": bool(cm.get("enabled")), "t": cl["t"], "h": cl["h"], "dew": cl["dew"],
+                         "age": round(time.time() - cl["ts"]) if cl["ts"] else None, "error": cl["error"],
+                         "min24": cl["min24"], "max24": cl["max24"],
+                         "limits": {k: cm.get(k) for k in ("temp_low_warn", "temp_low_crit", "temp_high_warn",
+                                                           "temp_high_crit", "hum_high_warn", "hum_high_crit")}}
         cc = self.cfg.get("call", {})
         st["call"] = {"enabled": bool(cc.get("enabled")), "contacts": len(cc.get("list", [])),
                       "ring_seconds": cc.get("ring_seconds", 30), "gpio": cc.get("gpio", 27),

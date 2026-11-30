@@ -1,6 +1,6 @@
 # Cabinet temperature and humidity sensor
 
-Status: **design, not built** (2026-11-25). Goal: know the air temperature and humidity around the AED and alert before they leave the AED's allowed range.
+Status: **software built in 4.9.0 (2026-11-30), not yet tested on a real sensor.** Still to do: wire the GY-SHT40, `sudo ./install-pi.sh --climate` and reboot, `i2cdetect -y 1` (expect 44), switch it on in Settings, compare with a reference thermometer and set the offsets, add the climate values to the report and CSV. Designed on 2026-11-25. Goal: know the air temperature and humidity around the AED and alert before they leave the AED's allowed range.
 
 ## Hardware
 - Sensor: **SHT31 or SHT40 (I2C)** recommended (about ±0.3 °C, ±2 % RH). BME280 or AHT20 are possible. Avoid DHT22 (timing-sensitive, unreliable on Linux).

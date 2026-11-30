@@ -94,6 +94,7 @@
    <div class="legend"><span><i style="background:#2DD4A0"></i>Green flash</span><span><i style="background:#E5484D"></i>Red flash</span><span><i style="background:#A78BFA"></i>Colour unclear</span><span><i style="background:#9FE8CF"></i>Green on</span><span><i style="background:#F4A6A8"></i>Red on</span><span><i style="background:#4A5568"></i>Off</span></div>
   </div>
   <div class="card" id="camcard"><h2><i class="ic" data-ic="video"></i>Camera status <span class="grow"></span><span class="pill" id="cam-state"></span></h2><div class="kpis" id="camkpis"></div></div>
+  <div class="card" id="climcard"><h2><i class="ic" data-ic="temp"></i>Cabinet climate <span class="grow"></span><span class="pill" id="clim-state"></span></h2><div class="kpis" id="climkpis"></div><div class="muted hidden" id="clim-off"></div></div>
   <div class="card" id="fccard"><h2><i class="ic" data-ic="clock"></i>What to expect next <span class="grow"></span><span class="pill" id="fc-basis"></span></h2><div class="sumbar" id="fcbar"></div></div>
   </div>
   <div class="stack">
@@ -124,7 +125,9 @@
   <div class="card"><h2 id="h-flashes">Flashes</h2><div class="cw"><canvas class="chart h150" id="c-flashes"></canvas></div><div class="legend"><span><i style="background:var(--ok)"></i>Green</span><span><i style="background:var(--critical)"></i>Red</span></div></div>
   <div class="card"><h2>CPU use</h2><div class="cw"><canvas class="chart h150" id="c-cpu"></canvas></div><div class="legend"><span><i style="background:var(--accent)"></i>Whole Pi</span><span><i style="background:#A78BFA"></i>Monitor program</span></div></div>
   <div class="card"><h2>Load average</h2><div class="cw"><canvas class="chart h150" id="c-load"></canvas></div></div>
-  <div class="card"><h2>Temperature</h2><div class="cw"><canvas class="chart h150" id="c-temp"></canvas></div></div>
+  <div class="card" id="tc-clim"><h2><i class="ic" data-ic="temp"></i>Cabinet temperature</h2><div class="cw"><canvas class="chart h150" id="c-ctemp"></canvas></div><div class="legend"><span><i style="background:var(--accent)"></i>Average</span><span><i style="background:var(--muted)"></i>Lowest and highest</span></div><div class="muted" id="c-cnone"></div></div>
+  <div class="card" id="tc-hum"><h2><i class="ic" data-ic="drop"></i>Cabinet humidity</h2><div class="cw"><canvas class="chart h150" id="c-chum"></canvas></div><div class="legend"><span><i style="background:var(--info)"></i>Average</span><span><i style="background:var(--muted)"></i>Lowest and highest</span></div></div>
+  <div class="card"><h2>Pi temperature</h2><div class="cw"><canvas class="chart h150" id="c-temp"></canvas></div></div>
   <div class="card"><h2>Memory used</h2><div class="cw"><canvas class="chart h150" id="c-mem"></canvas></div></div>
   <div class="card"><h2>Wi-Fi signal</h2><div class="cw"><canvas class="chart h150" id="c-wifi"></canvas></div></div>
   <div class="card"><h2>Camera speed (frames per second)</h2><div class="cw"><canvas class="chart h150" id="c-fps"></canvas></div></div>

@@ -2,6 +2,13 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## 4.9.0 (2026-11-30)
+- **Cabinet temperature and humidity sensor (software):** new `climate.py` (SHT4x and SHT3x over the Pi's I2C bus with the standard library only: CRC check, conversion, dew point, alert logic) and a `climate` thread in the monitor. Readings every 30 s (`climate.interval`), stored per minute (average, lowest, highest) in the new `climate` table and kept for `storage.retention_days`.
+- **Alerts:** "Cabinet too hot / too cold" (warn at 45 / 5 C, problem at 50 / 0 C), "Cabinet too damp" (warn 90 %, problem 95 %) and "Condensation risk" (air within 2 C of its dew point). Limits come from the Defibtech DDU-2000 manual and can be changed. A reading must stay out of range for `climate.alert_delay_minutes` (10) before an alert, and must come back by a margin to clear. "Temperature sensor not working" after 5 failed reads (including a wiring fault, answers of 125 C and no answer).
+- **Dashboard:** new "Cabinet climate" card on the Overview (temperature, humidity, dew point, 24 h range), the Cabinet check card shows the cabinet air and turns amber or red when it is out of range, two new Trends charts (temperature and humidity with limit lines), a "Climate sensor" section in Settings (sensor type, I2C address, calibration offsets, limits). The old "Temperature" tile is now "Pi temperature". Demo mode simulates a sensor with a day of history.
+- `install-pi.sh --climate` switches on I2C (`dtparam=i2c_arm=on`) and installs `i2c-tools`; reboot afterwards.
+- Tests: `tests/test_climate.py` (20 tests: checksum, conversion, dew point, alert delay and margin, errors), the dashboard checks in `tests/ui_check.js` include the climate card. Not yet tested on a real sensor.
+
 ## 4.6.0 (2026-11-20)
 - Merged the `dashboard-industry-ready` branch (dashboard 4.4.0 and 4.5.0 work, `beepwatch.py`) with the door sensor into `main`. One line of work from now on: `main`.
 - **Door sensor:** magnetic reed switch on GPIO17 (pin 11) and GND (pin 9). Read with `pinctrl` (no extra package), debounced (2 reads, about 1 s), events "Door opened / Door closed" in the log, warning and alert when the door stays open longer than `door.open_alert_minutes` (default 5). Cabinet card on the Overview shows door closed or open (with the time of the last opening). New Settings section "Door sensor" (`door.enabled`, `door.gpio`, `door.open_alert_minutes`, `door.invert` for a normally-open switch). Tests: `python3 -m unittest tests.test_door -v`.

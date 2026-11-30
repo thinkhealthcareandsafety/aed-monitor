@@ -4,7 +4,8 @@
 
    Start a demo monitor first (no camera needed):
      python3 aedmon.py --demo --config /tmp/demo.json --data /tmp/demo-data
-   where /tmp/demo.json holds {"web":{"host":"127.0.0.1","port":8099,"password":"demo-pass","on_demand":false}}
+   where /tmp/demo.json holds {"web":{"host":"127.0.0.1","port":8099,"password":"demo-pass","on_demand":false},"climate":{"enabled":true,"interval":5}}
+   (the climate part is optional: without it the check expects the "not set up" message)
 
    Then:
      node tests/ui_check.js [http://127.0.0.1:8099] [demo-pass] [folder for screenshots]
@@ -72,6 +73,13 @@ const ok = (m) => console.log('ok  ', m);
           await page.waitForTimeout(400);
           (await page.evaluate(() => location.hash)) === '#system' ? ok('phone: More sheet navigates') : fail('phone: More sheet navigation');
         }
+        // cabinet climate card: with the sensor on it shows a temperature, otherwise it says it is not set up
+        await page.evaluate(() => { location.hash = 'overview'; });
+        await page.waitForTimeout(800);
+        const clim = await page.evaluate(() => ({ on: !document.getElementById('climkpis').classList.contains('hidden'),
+          t: document.querySelector('#k-ct .kv').textContent, off: document.getElementById('clim-off').textContent }));
+        if (clim.on) { /°C/.test(clim.t) ? ok(`${sname}: climate card shows ${clim.t}`) : fail(`${sname}: climate card has no reading (${clim.t})`); }
+        else { /not set up/.test(clim.off) ? ok(`${sname}: climate card says the sensor is not set up`) : fail(`${sname}: climate card is empty`); }
         // calls page: add contacts, emergency numbers must be refused
         await page.evaluate(() => { location.hash = 'calls'; });
         await page.waitForTimeout(800);
