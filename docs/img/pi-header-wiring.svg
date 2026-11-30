@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1010" font-family="Arial,sans-serif"><rect width="1000" height="1010" fill="#fff"/>
+<text x="500" y="34" text-anchor="middle" font-size="22" font-weight="bold">Raspberry Pi 3B+ header: AED monitor wiring</text>
+<text x="500" y="58" text-anchor="middle" font-size="13" fill="#444">Pin 1 at the SD-card end. Mic GND pin: check against your wiring (shown on pin 6).</text>
+<rect x="440" y="75" width="120" height="900" rx="10" fill="#1b4332"/>
+<circle cx="470" cy="100" r="13" fill="#d62828" stroke="#fff" stroke-width="2"/><text x="470" y="104" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">1</text>
+<text x="430" y="104" text-anchor="end" font-size="11" fill="#666">3V3</text>
+<line x1="240" y1="100" x2="325" y2="100" stroke="#d62828" stroke-width="3"/>
+<text x="232" y="105" text-anchor="end" font-size="13" font-weight="bold" fill="#d62828">MIC 3.3V</text>
+<circle cx="530" cy="100" r="13" fill="#e9a3a3" stroke="#fff" stroke-width="2"/><text x="530" y="104" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">2</text>
+<text x="570" y="104" font-size="11" fill="#666">5V</text>
+<circle cx="470" cy="144" r="13" fill="#2a9d8f" stroke="#fff" stroke-width="2"/><text x="470" y="148" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">3</text>
+<text x="430" y="148" text-anchor="end" font-size="11" fill="#666">GPIO2 SDA</text>
+<line x1="240" y1="144" x2="325" y2="144" stroke="#2a9d8f" stroke-width="3"/>
+<text x="232" y="149" text-anchor="end" font-size="13" font-weight="bold" fill="#2a9d8f">SHT31 SDA</text>
+<circle cx="530" cy="144" r="13" fill="#e9a3a3" stroke="#fff" stroke-width="2"/><text x="530" y="148" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">4</text>
+<text x="570" y="148" font-size="11" fill="#666">5V</text>
+<circle cx="470" cy="188" r="13" fill="#2a9d8f" stroke="#fff" stroke-width="2"/><text x="470" y="192" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">5</text>
+<text x="430" y="192" text-anchor="end" font-size="11" fill="#666">GPIO3 SCL</text>
+<line x1="240" y1="188" x2="325" y2="188" stroke="#2a9d8f" stroke-width="3"/>
+<text x="232" y="193" text-anchor="end" font-size="13" font-weight="bold" fill="#2a9d8f">SHT31 SCL</text>
+<circle cx="530" cy="188" r="13" fill="#555" stroke="#fff" stroke-width="2"/><text x="530" y="192" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">6</text>
+<text x="570" y="192" font-size="11" fill="#666">GND</text>
+<line x1="675" y1="188" x2="760" y2="188" stroke="#555" stroke-width="3"/>
+<text x="768" y="193" font-size="13" font-weight="bold" fill="#555">MIC GND + L/R</text>
+<circle cx="470" cy="232" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="236" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">7</text>
+<text x="430" y="236" text-anchor="end" font-size="11" fill="#666">GPIO4</text>
+<circle cx="530" cy="232" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="236" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">8</text>
+<text x="570" y="236" font-size="11" fill="#666">GPIO14</text>
+<circle cx="470" cy="276" r="13" fill="#555" stroke="#fff" stroke-width="2"/><text x="470" y="280" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">9</text>
+<text x="430" y="280" text-anchor="end" font-size="11" fill="#666">GND</text>
+<line x1="240" y1="276" x2="325" y2="276" stroke="#555" stroke-width="3"/>
+<text x="232" y="281" text-anchor="end" font-size="13" font-weight="bold" fill="#555">DOOR GND</text>
+<circle cx="530" cy="276" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="280" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">10</text>
+<text x="570" y="280" font-size="11" fill="#666">GPIO15</text>
+<circle cx="470" cy="320" r="13" fill="#e08a00" stroke="#fff" stroke-width="2"/><text x="470" y="324" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">11</text>
+<text x="430" y="324" text-anchor="end" font-size="11" fill="#666">GPIO17</text>
+<line x1="240" y1="320" x2="325" y2="320" stroke="#e08a00" stroke-width="3"/>
+<text x="232" y="325" text-anchor="end" font-size="13" font-weight="bold" fill="#e08a00">DOOR reed switch</text>
+<circle cx="530" cy="320" r="13" fill="#1d6fd6" stroke="#fff" stroke-width="2"/><text x="530" y="324" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">12</text>
+<text x="570" y="324" font-size="11" fill="#666">GPIO18 PCM_CLK</text>
+<line x1="675" y1="320" x2="760" y2="320" stroke="#1d6fd6" stroke-width="3"/>
+<text x="768" y="325" font-size="13" font-weight="bold" fill="#1d6fd6">MIC SCK</text>
+<circle cx="470" cy="364" r="13" fill="#8a3ffc" stroke="#fff" stroke-width="2"/><text x="470" y="368" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">13</text>
+<text x="430" y="368" text-anchor="end" font-size="11" fill="#666">GPIO27</text>
+<line x1="240" y1="364" x2="325" y2="364" stroke="#8a3ffc" stroke-width="3"/>
+<text x="232" y="369" text-anchor="end" font-size="13" font-weight="bold" fill="#8a3ffc">CALL button</text>
+<circle cx="530" cy="364" r="13" fill="#555" stroke="#fff" stroke-width="2"/><text x="530" y="368" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">14</text>
+<text x="570" y="368" font-size="11" fill="#666">GND</text>
+<line x1="675" y1="364" x2="760" y2="364" stroke="#555" stroke-width="3"/>
+<text x="768" y="369" font-size="13" font-weight="bold" fill="#555">CALL GND</text>
+<circle cx="470" cy="408" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="412" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">15</text>
+<text x="430" y="412" text-anchor="end" font-size="11" fill="#666">GPIO22</text>
+<circle cx="530" cy="408" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="412" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">16</text>
+<text x="570" y="412" font-size="11" fill="#666">GPIO23</text>
+<circle cx="470" cy="452" r="13" fill="#d62828" stroke="#fff" stroke-width="2"/><text x="470" y="456" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">17</text>
+<text x="430" y="456" text-anchor="end" font-size="11" fill="#666">3V3</text>
+<line x1="240" y1="452" x2="325" y2="452" stroke="#d62828" stroke-width="3"/>
+<text x="232" y="457" text-anchor="end" font-size="13" font-weight="bold" fill="#d62828">SHT31 3.3V</text>
+<circle cx="530" cy="452" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="456" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">18</text>
+<text x="570" y="456" font-size="11" fill="#666">GPIO24</text>
+<circle cx="470" cy="496" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="500" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">19</text>
+<text x="430" y="500" text-anchor="end" font-size="11" fill="#666">GPIO10</text>
+<circle cx="530" cy="496" r="13" fill="#555" stroke="#fff" stroke-width="2"/><text x="530" y="500" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">20</text>
+<text x="570" y="500" font-size="11" fill="#666">GND</text>
+<line x1="675" y1="496" x2="760" y2="496" stroke="#555" stroke-width="3"/>
+<text x="768" y="501" font-size="13" font-weight="bold" fill="#555">SHT31 GND</text>
+<circle cx="470" cy="540" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="544" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">21</text>
+<text x="430" y="544" text-anchor="end" font-size="11" fill="#666">GPIO9</text>
+<circle cx="530" cy="540" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="544" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">22</text>
+<text x="570" y="544" font-size="11" fill="#666">GPIO25</text>
+<circle cx="470" cy="584" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="588" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">23</text>
+<text x="430" y="588" text-anchor="end" font-size="11" fill="#666">GPIO11</text>
+<circle cx="530" cy="584" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="588" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">24</text>
+<text x="570" y="588" font-size="11" fill="#666">GPIO8</text>
+<circle cx="470" cy="628" r="13" fill="#222" stroke="#fff" stroke-width="2"/><text x="470" y="632" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">25</text>
+<text x="430" y="632" text-anchor="end" font-size="11" fill="#666">GND</text>
+<circle cx="530" cy="628" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="632" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">26</text>
+<text x="570" y="632" font-size="11" fill="#666">GPIO7</text>
+<circle cx="470" cy="672" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="676" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">27</text>
+<text x="430" y="676" text-anchor="end" font-size="11" fill="#666">ID_SD</text>
+<circle cx="530" cy="672" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="676" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">28</text>
+<text x="570" y="676" font-size="11" fill="#666">ID_SC</text>
+<circle cx="470" cy="716" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="720" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">29</text>
+<text x="430" y="720" text-anchor="end" font-size="11" fill="#666">GPIO5</text>
+<circle cx="530" cy="716" r="13" fill="#222" stroke="#fff" stroke-width="2"/><text x="530" y="720" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">30</text>
+<text x="570" y="720" font-size="11" fill="#666">GND</text>
+<circle cx="470" cy="760" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="764" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">31</text>
+<text x="430" y="764" text-anchor="end" font-size="11" fill="#666">GPIO6</text>
+<circle cx="530" cy="760" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="764" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">32</text>
+<text x="570" y="764" font-size="11" fill="#666">GPIO12</text>
+<circle cx="470" cy="804" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="808" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">33</text>
+<text x="430" y="808" text-anchor="end" font-size="11" fill="#666">GPIO13</text>
+<circle cx="530" cy="804" r="13" fill="#222" stroke="#fff" stroke-width="2"/><text x="530" y="808" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">34</text>
+<text x="570" y="808" font-size="11" fill="#666">GND</text>
+<circle cx="470" cy="848" r="13" fill="#1d6fd6" stroke="#fff" stroke-width="2"/><text x="470" y="852" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">35</text>
+<text x="430" y="852" text-anchor="end" font-size="11" fill="#666">GPIO19 PCM_FS</text>
+<line x1="240" y1="848" x2="325" y2="848" stroke="#1d6fd6" stroke-width="3"/>
+<text x="232" y="853" text-anchor="end" font-size="13" font-weight="bold" fill="#1d6fd6">MIC WS</text>
+<circle cx="530" cy="848" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="530" y="852" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">36</text>
+<text x="570" y="852" font-size="11" fill="#666">GPIO16</text>
+<circle cx="470" cy="892" r="13" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="470" y="896" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">37</text>
+<text x="430" y="896" text-anchor="end" font-size="11" fill="#666">GPIO26</text>
+<circle cx="530" cy="892" r="13" fill="#1d6fd6" stroke="#fff" stroke-width="2"/><text x="530" y="896" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">38</text>
+<text x="570" y="896" font-size="11" fill="#666">GPIO20 PCM_DIN</text>
+<line x1="675" y1="892" x2="760" y2="892" stroke="#1d6fd6" stroke-width="3"/>
+<text x="768" y="897" font-size="13" font-weight="bold" fill="#1d6fd6">MIC SD</text>
+<circle cx="470" cy="936" r="13" fill="#222" stroke="#fff" stroke-width="2"/><text x="470" y="940" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">39</text>
+<text x="430" y="940" text-anchor="end" font-size="11" fill="#666">GND</text>
+<circle cx="530" cy="936" r="13" fill="#aaa" stroke="#fff" stroke-width="2"/><text x="530" y="940" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">40</text>
+<text x="570" y="940" font-size="11" fill="#666">GPIO21 PCM_DOUT</text>
+<line x1="675" y1="936" x2="760" y2="936" stroke="#aaa" stroke-width="3"/>
+<text x="768" y="941" font-size="13" font-weight="bold" fill="#aaa">later: speaker amp</text>
+</svg>
