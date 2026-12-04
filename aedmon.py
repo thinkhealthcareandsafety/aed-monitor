@@ -88,7 +88,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.9.0"
+VERSION = "4.9.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)
@@ -146,7 +146,8 @@ DEFAULT_CONFIG = {
              "open_alert_minutes": 5,   # warn when the door stays open this long
              "invert": False},    # True for a normally-open switch (door shut = open circuit)
     "climate": {"enabled": False,  # temperature and humidity sensor (SHT4x or SHT3x on I2C: pins 3 and 5)
-                "sensor": "sht4x", "bus": 1, "address": 68,   # 68 = 0x44
+                "sensor": "sht4x", "bus": 1, "address": 68,   # sht4x, sht3x or dht22; I2C: 68 = 0x44
+                "gpio": 22,       # dht22 only: data pin (GPIO22 = physical pin 15)
                 "interval": 30,   # seconds between readings
                 "temp_offset": 0.0, "hum_offset": 0.0,        # calibration against a reference thermometer
                 # limits from the Defibtech DDU-2000 manual (operating range 0 to 50 C, up to 95 % humidity)
@@ -179,7 +180,7 @@ RANGES = {
     "web.port": (1024, 65535), "storage.retention_days": (1, 3650),
     "storage.max_snapshots": (10, 20000),
     "door.gpio": (2, 27), "door.open_alert_minutes": (1, 1440),
-    "climate.bus": (0, 20), "climate.address": (3, 119), "climate.interval": (5, 600),
+    "climate.bus": (0, 20), "climate.gpio": (2, 27), "climate.address": (3, 119), "climate.interval": (5, 600),
     "climate.temp_offset": (-10, 10), "climate.hum_offset": (-20, 20),
     "climate.temp_low_warn": (-20, 30), "climate.temp_low_crit": (-30, 30),
     "climate.temp_high_warn": (20, 80), "climate.temp_high_crit": (20, 90),
@@ -262,7 +263,7 @@ def deep_merge(base, over, path=""):
         elif k == "format":
             out[k] = v if v in ("yuv", "mjpeg") else out[k]
         elif path == "climate." and k == "sensor":
-            out[k] = v if v in climate.SENSORS else out[k]
+            out[k] = v if v in climate.KINDS else out[k]
         elif path == "call." and k == "list":
             out[k] = callmgr.clean_list(v if isinstance(v, list) else [])[0][:10]
         else:
@@ -1501,10 +1502,19 @@ class Monitor:
                     recent.clear()
                 time.sleep(5)
                 continue
-            newkey = (c["sensor"], c["bus"], c["address"], c["temp_offset"], c["hum_offset"])
+            newkey = (c["sensor"], c["bus"], c["address"], c["gpio"], c["temp_offset"], c["hum_offset"])
+            if c["sensor"] == "dht22" and c["gpio"] in (18, 19, 20, 21):
+                self.set_notice("climateerr", "warning", "Climate sensor pin clash",
+                                "GPIO%d is used by the I2S microphone. Use another pin (default GPIO22, pin 15)." % c["gpio"],
+                                alert=False)
+                time.sleep(10)
+                continue
             if sensor is None or key != newkey:
                 key = newkey
-                sensor = climate.I2CSensor(c["sensor"], c["bus"], c["address"], c["temp_offset"], c["hum_offset"])
+                if c["sensor"] == "dht22":
+                    sensor = climate.DHT22Sensor(c["gpio"], 0, c["temp_offset"], c["hum_offset"])
+                else:
+                    sensor = climate.I2CSensor(c["sensor"], c["bus"], c["address"], c["temp_offset"], c["hum_offset"])
             if judge is None or judge_cfg != c:
                 judge, judge_cfg = climate.Judge(c), copy.deepcopy(c)
             now = time.time()

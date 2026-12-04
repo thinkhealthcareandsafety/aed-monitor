@@ -131,5 +131,105 @@ class FakeBus(unittest.TestCase):
             climate.I2CSensor("dht22")
 
 
+# ---- DHT22 -------------------------------------------------------------
+def dht_frame(h10, t10):
+    """The 5 bytes a DHT22 sends for humidity and temperature in tenths (t10 may be negative)."""
+    t = abs(t10) | (0x8000 if t10 < 0 else 0)
+    b = [h10 >> 8, h10 & 255, t >> 8, t & 255]
+    return bytes(b + [sum(b) & 255])
+
+
+def dht_events(data, lead=True, start=1_000_000, drop_first=0):
+    """Edge events (ns, rising) a real DHT22 produces: release, response, 40 bits, end. Bit 1 = 70 us high, 0 = 27 us."""
+    t, ev = start, []
+    if lead:
+        ev.append((t, True)); t += 30_000                       # our release: pulled high for about 30 us
+    ev.append((t, False)); t += 80_000                          # sensor pulls low 80 us
+    ev.append((t, True)); t += 80_000                           # then high 80 us
+    for byte in data:
+        for k in range(7, -1, -1):
+            ev.append((t, False)); t += 50_000                  # every bit starts with 50 us low
+            ev.append((t, True)); t += 70_000 if (byte >> k) & 1 else 27_000
+    ev.append((t, False)); t += 50_000                          # end of transmission
+    ev.append((t, True))
+    return ev[drop_first:]
+
+
+class Dht22(unittest.TestCase):
+    def test_decode_known_values(self):
+        t, h = climate.decode_dht22(dht_frame(652, 351))        # 65.2 % and 35.1 C
+        self.assertAlmostEqual(h, 65.2, 3)
+        self.assertAlmostEqual(t, 35.1, 3)
+
+    def test_negative_temperature(self):
+        self.assertAlmostEqual(climate.decode_dht22(dht_frame(500, -105))[0], -10.5, 3)
+
+    def test_bad_checksum(self):
+        bad = bytearray(dht_frame(652, 351))
+        bad[4] ^= 1
+        with self.assertRaises(climate.ClimateError):
+            climate.decode_dht22(bytes(bad))
+
+    def test_from_edges_roundtrip(self):
+        data = dht_frame(433, 247)
+        self.assertEqual(climate.bits_from_events(dht_events(data)), data)
+
+    def test_missed_first_edges_are_fine(self):
+        data = dht_frame(433, 247)
+        for drop in (1, 2, 3):                                  # release edge, or release and response missed
+            self.assertEqual(climate.bits_from_events(dht_events(data, drop_first=drop)), data)
+
+    def test_too_few_bits(self):
+        with self.assertRaises(climate.ClimateError) as cm:
+            climate.bits_from_events(dht_events(dht_frame(433, 247))[:30])
+        self.assertIn("bits", str(cm.exception))
+
+    def test_nothing_connected(self):
+        with self.assertRaises(climate.ClimateError):
+            climate.bits_from_events([])
+
+    def test_distorted_pulse(self):
+        ev = dht_events(dht_frame(433, 247))
+        ev = ev[:-6] + [(t + 200_000, r) for t, r in ev[-6:]]   # one high pulse becomes 200 us longer, far too long
+        with self.assertRaises(climate.ClimateError):
+            climate.bits_from_events(ev)
+
+    def test_event_buffer_parsing_and_capture_from_a_pipe(self):
+        import struct as st
+        data = dht_frame(433, 247)
+        raw = b"".join(st.pack(climate.EVENT_FMT, ts, 1 if r else 2, 22, i, i, *([0] * 6))
+                       for i, (ts, r) in enumerate(dht_events(data)))
+        self.assertEqual(len(raw) % climate.EVENT_SIZE, 0)
+        rfd, wfd = os.pipe()
+        os.write(wfd, raw)
+        try:
+            got = climate.capture_events(rfd, first_wait=0.2, quiet=0.05)
+        finally:
+            os.close(rfd)
+            os.close(wfd)
+        self.assertEqual(climate.bits_from_events(got), data)
+
+    def test_struct_sizes_match_the_kernel(self):
+        import struct as st
+        self.assertEqual(st.calcsize(climate.REQUEST_FMT), 592)
+        self.assertEqual(st.calcsize(climate.CONFIG_FMT), 272)
+        self.assertEqual(climate.EVENT_SIZE, 48)
+
+    def test_missing_gpio_device_gives_a_clear_error(self):
+        s = climate.DHT22Sensor(22, chip=99, tries=1)
+        with self.assertRaises(climate.ClimateError) as cm:
+            s.read()
+        self.assertIn("/dev/gpiochip99", str(cm.exception))
+
+
+class ConfigAcceptsDht22(unittest.TestCase):
+    def test_sensor_type_is_kept(self):
+        import aedmon
+        cfg = aedmon.deep_merge(aedmon.DEFAULT_CONFIG, {"climate": {"sensor": "dht22", "gpio": 22}})
+        self.assertEqual(cfg["climate"]["sensor"], "dht22")
+        cfg = aedmon.deep_merge(aedmon.DEFAULT_CONFIG, {"climate": {"sensor": "rubbish"}})
+        self.assertEqual(cfg["climate"]["sensor"], "sht4x")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,8 @@ dew point, the alert judge) lives here; the monitor only calls these functions.
 import fcntl
 import math
 import os
+import select
+import struct
 import time
 
 I2C_SLAVE = 0x0703
@@ -52,6 +54,9 @@ SENSORS = {
     "sht4x": (bytes([0xFD]), 0.012, decode_sht4x),            # high precision, no heater
     "sht3x": (bytes([0x24, 0x00]), 0.020, decode_sht3x),      # single shot, high repeatability
 }
+
+
+KINDS = tuple(SENSORS) + ("dht22",)        # every sensor type the settings accept
 
 
 def plausible(t, h):
@@ -205,3 +210,118 @@ class Judge:
             else:
                 self.active.pop(k, None)
         return out
+
+
+# --------------------------------------------------------------------------
+# DHT22 / AM2302: one data wire, timing based. Read through the kernel's GPIO character device
+# (uAPI v2, standard library only): the kernel stamps every edge, so Python's own timing jitter
+# does not matter. The line is pulled low for 3 ms, then released and every edge is recorded.
+# --------------------------------------------------------------------------
+GPIO_V2_GET_LINE_IOCTL = 0xC250B407        # _IOWR(0xB4, 0x07, struct gpio_v2_line_request)  (592 bytes)
+GPIO_V2_LINE_SET_CONFIG_IOCTL = 0xC110B40D  # _IOWR(0xB4, 0x0D, struct gpio_v2_line_config)   (272 bytes)
+FLAG_INPUT, FLAG_OUTPUT = 1 << 2, 1 << 3
+FLAG_EDGE_RISING, FLAG_EDGE_FALLING, FLAG_BIAS_PULL_UP = 1 << 4, 1 << 5, 1 << 8
+EVENT_RISING, EVENT_FALLING = 1, 2
+REQUEST_FMT = "<64I32sQI5I240sII5Ii"       # offsets, consumer, config(flags, num_attrs, pad, attrs), lines, buffer, pad, fd
+CONFIG_FMT = "<QI5I240s"
+EVENT_FMT = "<QIIII6I"
+EVENT_SIZE = struct.calcsize(EVENT_FMT)    # 48
+
+
+def decode_dht22(data):
+    """The 5 bytes a DHT22 sends: humidity (2, tenths of a %), temperature (2, tenths of a C, top bit = minus), checksum."""
+    if len(data) != 5:
+        raise ClimateError("DHT22 sent %d bytes instead of 5" % len(data))
+    if (data[0] + data[1] + data[2] + data[3]) & 0xFF != data[4]:
+        raise ClimateError("checksum mismatch (noise or a loose wire)")
+    h = ((data[0] << 8) | data[1]) / 10.0
+    t = (((data[2] & 0x7F) << 8) | data[3]) / 10.0
+    return (-t if data[2] & 0x80 else t), h
+
+
+def bits_from_events(events):
+    """events: (timestamp_ns, rising) pairs. A 0 bit is a high pulse of about 27 us, a 1 bit about 70 us.
+    The sensor also sends one high pulse of about 80 us before the data, and our release can add a short one,
+    so only the LAST 40 high pulses count; this also works when the first edges were missed."""
+    ev = sorted(events)
+    widths = []
+    for (t0, r0), (t1, r1) in zip(ev, ev[1:]):
+        if r0 and not r1:
+            widths.append((t1 - t0) / 1000.0)          # microseconds
+    if len(widths) < 40:
+        raise ClimateError("DHT22 answered with only %d bits (check the wiring and the pin)" % len(widths))
+    bits = widths[-40:]
+    if any(w < 10 or w > 120 for w in bits):
+        raise ClimateError("DHT22 signal is distorted (noise or a long cable)")
+    value = 0
+    for w in bits:
+        value = (value << 1) | (1 if w > 50 else 0)
+    return value.to_bytes(5, "big")
+
+
+def parse_events(buf):
+    out = []
+    for off in range(0, len(buf) - EVENT_SIZE + 1, EVENT_SIZE):
+        ts, eid = struct.unpack_from("<QI", buf, off)
+        if eid in (EVENT_RISING, EVENT_FALLING):
+            out.append((ts, eid == EVENT_RISING))
+    return out
+
+
+def capture_events(fd, first_wait=0.15, quiet=0.02):
+    """Read edge events from a GPIO line fd until the line has been quiet for a while."""
+    buf, wait = b"", first_wait
+    while True:
+        r, _, _ = select.select([fd], [], [], wait)
+        if not r:
+            return parse_events(buf)
+        buf += os.read(fd, EVENT_SIZE * 64)
+        wait = quiet
+
+
+class DHT22Sensor:
+    """A DHT22 / AM2302 on one GPIO pin (default GPIO22, physical pin 15). read() returns (temperature C, humidity %)."""
+
+    def __init__(self, gpio=22, chip=0, t_offset=0.0, h_offset=0.0, tries=4):
+        self.gpio, self.chip, self.tries = int(gpio), int(chip), int(tries)
+        self.t_offset, self.h_offset = float(t_offset), float(h_offset)
+
+    def _once(self):
+        path = "/dev/gpiochip%d" % self.chip
+        try:
+            cfd = os.open(path, os.O_RDWR)
+        except OSError as e:
+            raise ClimateError("cannot open %s (%s). Is the monitor allowed to use GPIO?" % (path, e.strerror or e))
+        lfd = -1
+        try:
+            req = bytearray(struct.pack(REQUEST_FMT, self.gpio, *([0] * 63), b"aedmon-dht22".ljust(32, b"\0"),
+                                        FLAG_OUTPUT, 0, 0, 0, 0, 0, 0, bytes(240), 1, 128, 0, 0, 0, 0, 0, 0))
+            fcntl.ioctl(cfd, GPIO_V2_GET_LINE_IOCTL, req, True)       # the pin is now an output, driven low
+            lfd = struct.unpack_from("<i", req, len(req) - 4)[0]
+            time.sleep(0.003)                                        # start signal: low for at least 1 ms
+            cfg = struct.pack(CONFIG_FMT, FLAG_INPUT | FLAG_EDGE_RISING | FLAG_EDGE_FALLING | FLAG_BIAS_PULL_UP,
+                              0, 0, 0, 0, 0, 0, bytes(240))
+            fcntl.ioctl(lfd, GPIO_V2_LINE_SET_CONFIG_IOCTL, cfg)     # release the line and record every edge
+            return capture_events(lfd)
+        except OSError as e:
+            raise ClimateError("cannot use GPIO%d (%s). Is another program using that pin?" % (self.gpio, e.strerror or e))
+        finally:
+            if lfd >= 0:
+                os.close(lfd)
+            os.close(cfd)
+
+    def read(self):
+        last = None
+        for attempt in range(max(1, self.tries)):
+            if attempt:
+                time.sleep(2.2)                 # a DHT22 needs 2 s between readings
+            try:
+                t, h = decode_dht22(bits_from_events(self._once()))
+            except ClimateError as e:
+                last = e
+                continue
+            if not plausible(t, h) or t > 80 or h > 100:
+                last = ClimateError("the DHT22 answered %.1f C / %.0f %%, which is not believable" % (t, h))
+                continue
+            return round(t + self.t_offset, 2), round(min(100.0, max(0.0, h + self.h_offset)), 2)
+        raise last

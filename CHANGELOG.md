@@ -2,6 +2,10 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## 4.9.1 (2026-12-04)
+- **DHT22 / AM2302 support** for the cabinet climate sensor (Settings, Climate sensor: sensor type `dht22`, data pin `climate.gpio`, default GPIO22 = physical pin 15; wiring in `docs/img/dht22-wiring.png`). Read through the kernel GPIO character device (`/dev/gpiochip0`, uAPI v2) with the standard library only: the kernel time-stamps every edge, so no extra package is needed. Up to 4 tries per reading, checksum and range checks, the last 40 pulses are decoded (so a missed first edge does not matter). Same alerts, card and charts as the SHT sensors. Pins 18 to 21 are refused (microphone).
+- Tests: 12 more in `tests/test_climate.py` (decode, negative temperatures, checksum, missed edges, distorted pulses, event parsing through a pipe, kernel structure sizes). Not yet tested on a real DHT22 (needs the Pi). The SHT40 is still the better sensor: the DHT22 can fail now and then on Linux.
+
 ## 4.9.0 (2026-11-30)
 - **Cabinet temperature and humidity sensor (software):** new `climate.py` (SHT4x and SHT3x over the Pi's I2C bus with the standard library only: CRC check, conversion, dew point, alert logic) and a `climate` thread in the monitor. Readings every 30 s (`climate.interval`), stored per minute (average, lowest, highest) in the new `climate` table and kept for `storage.retention_days`.
 - **Alerts:** "Cabinet too hot / too cold" (warn at 45 / 5 C, problem at 50 / 0 C), "Cabinet too damp" (warn 90 %, problem 95 %) and "Condensation risk" (air within 2 C of its dew point). Limits come from the Defibtech DDU-2000 manual and can be changed. A reading must stay out of range for `climate.alert_delay_minutes` (10) before an alert, and must come back by a margin to clear. "Temperature sensor not working" after 5 failed reads (including a wiring fault, answers of 125 C and no answer).

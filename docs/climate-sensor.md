@@ -11,6 +11,9 @@ Status: **software built in 4.9.0 (2026-11-30), not yet tested on a real sensor.
 ## Pi set-up (one step at a time for the owner)
 `dtparam=i2c_arm=on` in `/boot/firmware/config.txt` (next to the existing I2S lines), reboot (`sudo reboot`, never poweroff remotely), `sudo apt install -y i2c-tools`, then `i2cdetect -y 1` should show the sensor (SHT31 usually 0x44 or 0x45, SHT40 0x44, BME280 0x76 or 0x77). `install-pi.sh` should get a `--climate` option later.
 
+## DHT22 (added 4.9.1, 2026-12-04)
+The owner also has a DHT22 module (3 pins). Wiring: `+` to pin 17 (3.3 V), `OUT` to pin 15 (GPIO22), `-` to pin 20 (GND), see `img/dht22-wiring.png`. In Settings, Climate sensor: sensor type `dht22`, data pin 22, tick "Sensor fitted". It is read with the kernel GPIO character device (no package to install); the monitor's user must be in the `gpio` group (the default `pi`-style user is). Less reliable than the SHT40 (timing based), so the reader tries up to 4 times and checks the checksum and range.
+
 ## Chosen module (2026-11-30)
 Owner is buying the **GY-SHT40** (Probots SKU PRO6340, about Rs 299): SHT40 chip, I2C address fixed at 0x44, pins printed VIN, GND, SCL, SDA (note the order). Power it from 3.3 V. The code must support the SHT4x protocol as well as SHT3x: SHT4x measure command is the single byte 0xFD (high precision), wait about 10 ms, read 6 bytes (temperature 2 bytes + CRC, humidity 2 bytes + CRC, same CRC-8 as SHT3x); T = -45 + 175 * raw / 65535; RH = -6 + 125 * raw / 65535 (clamp 0 to 100). Do not use the internal heater in normal operation (it warms the reading). Readings of exactly 125 C and 100 % mean a wiring or address fault: treat as a failed read.
 
