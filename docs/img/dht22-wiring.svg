@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" font-family="Arial,sans-serif"><rect width="900" height="640" fill="#fff"/>
+<text x="450" y="34" text-anchor="middle" font-size="22" font-weight="bold">DHT22 (3-pin module) to Raspberry Pi 3B+</text>
+<text x="450" y="58" text-anchor="middle" font-size="13" fill="#444">Power the Pi off first. Use 3.3 V only (never 5 V). Go by the labels printed on your module.</text>
+<rect x="560" y="95" width="150" height="440" rx="10" fill="#1b4332"/><text x="635" y="86" text-anchor="middle" font-size="13" fill="#444">Pi header (SD-card end is at the top)</text>
+<circle cx="598" cy="140" r="15" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="598" y="144" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">13</text>
+<text x="598" y="172" text-anchor="middle" font-size="10" fill="#9ad">GPIO27</text>
+<circle cx="672" cy="140" r="15" fill="#222" stroke="#fff" stroke-width="2"/><text x="672" y="144" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">14</text>
+<text x="672" y="172" text-anchor="middle" font-size="10" fill="#9ad">GND</text>
+<circle cx="598" cy="192" r="15" fill="#e08a00" stroke="#fff" stroke-width="2"/><text x="598" y="196" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">15</text>
+<text x="598" y="224" text-anchor="middle" font-size="10" fill="#9ad">GPIO22</text>
+<circle cx="672" cy="192" r="15" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="672" y="196" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">16</text>
+<text x="672" y="224" text-anchor="middle" font-size="10" fill="#9ad">GPIO23</text>
+<circle cx="598" cy="244" r="15" fill="#d62828" stroke="#fff" stroke-width="2"/><text x="598" y="248" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">17</text>
+<text x="598" y="276" text-anchor="middle" font-size="10" fill="#9ad">3V3</text>
+<circle cx="672" cy="244" r="15" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="672" y="248" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">18</text>
+<text x="672" y="276" text-anchor="middle" font-size="10" fill="#9ad">GPIO24</text>
+<circle cx="598" cy="296" r="15" fill="#bbb" stroke="#fff" stroke-width="2"/><text x="598" y="300" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">19</text>
+<text x="598" y="328" text-anchor="middle" font-size="10" fill="#9ad">GPIO10</text>
+<circle cx="672" cy="296" r="15" fill="#222" stroke="#fff" stroke-width="2"/><text x="672" y="300" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">20</text>
+<text x="672" y="328" text-anchor="middle" font-size="10" fill="#9ad">GND</text>
+<rect x="60" y="150" width="190" height="230" rx="14" fill="#f4f4f4" stroke="#999" stroke-width="2"/>
+<rect x="85" y="175" width="26" height="8" fill="#ccc"/>
+<rect x="119" y="175" width="26" height="8" fill="#ccc"/>
+<rect x="153" y="175" width="26" height="8" fill="#ccc"/>
+<rect x="187" y="175" width="26" height="8" fill="#ccc"/>
+<rect x="85" y="189" width="26" height="8" fill="#ccc"/>
+<rect x="119" y="189" width="26" height="8" fill="#ccc"/>
+<rect x="153" y="189" width="26" height="8" fill="#ccc"/>
+<rect x="187" y="189" width="26" height="8" fill="#ccc"/>
+<rect x="85" y="203" width="26" height="8" fill="#ccc"/>
+<rect x="119" y="203" width="26" height="8" fill="#ccc"/>
+<rect x="153" y="203" width="26" height="8" fill="#ccc"/>
+<rect x="187" y="203" width="26" height="8" fill="#ccc"/>
+<rect x="85" y="217" width="26" height="8" fill="#ccc"/>
+<rect x="119" y="217" width="26" height="8" fill="#ccc"/>
+<rect x="153" y="217" width="26" height="8" fill="#ccc"/>
+<rect x="187" y="217" width="26" height="8" fill="#ccc"/>
+<rect x="85" y="231" width="26" height="8" fill="#ccc"/>
+<rect x="119" y="231" width="26" height="8" fill="#ccc"/>
+<rect x="153" y="231" width="26" height="8" fill="#ccc"/>
+<rect x="187" y="231" width="26" height="8" fill="#ccc"/>
+<text x="155" y="285" text-anchor="middle" font-size="16" font-weight="bold" fill="#444">DHT22 / AM2302</text>
+<rect x="80" y="380" width="150" height="30" fill="#333"/>
+<rect x="94" y="395" width="12" height="40" fill="#b8860b"/><text x="100" y="372" text-anchor="middle" font-size="15" font-weight="bold" fill="#d62828">+</text>
+<rect x="149" y="395" width="12" height="40" fill="#b8860b"/><text x="155" y="372" text-anchor="middle" font-size="15" font-weight="bold" fill="#e08a00">OUT</text>
+<rect x="204" y="395" width="12" height="40" fill="#b8860b"/><text x="210" y="372" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">-</text>
+<polyline points="100,435 100,500 330,500 330,244 583,244" fill="none" stroke="#d62828" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="155,435 155,530 380,530 380,192 583,192" fill="none" stroke="#e08a00" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="210,435 210,560 745,560 745,296 687,296" fill="none" stroke="#222" stroke-width="4" stroke-linejoin="round"/>
+<text x="92" y="458" text-anchor="end" font-size="12" fill="#d62828">3.3 V</text><text x="147" y="458" text-anchor="end" font-size="12" fill="#e08a00">data</text><text x="202" y="458" text-anchor="end" font-size="12" fill="#222">ground</text>
+<text x="450" y="612" text-anchor="middle" font-size="14" fill="#222">+ to pin 17 (3.3 V)     OUT to pin 15 (GPIO22)     - to pin 20 (GND)</text>
+</svg>
