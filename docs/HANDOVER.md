@@ -76,7 +76,7 @@ Everything is in the GitHub repository (private): `thinkhealthcareandsafety/aed-
 
 **Works (tested on real hardware unless noted)**
 
-- Status light and beep detection, alerts, the dashboard, expiry reminders, secure access over Tailscale, backup and restore, the I2S microphone, the door switch (on the bench), the installer.
+- Status light and beep detection, alerts, the dashboard (operations-console redesign, 4.7.0 and later), expiry reminders, secure access over Tailscale, backup and restore, the I2S microphone, the door switch (on the bench), the installer. The full feature list is in `docs/features.md`.
 - Camera on the new Pi: the correct 15-pin ribbon cable is fitted (owner report, 2026-11-24).
 - Beep detector for the new microphone: calibration run done (owner report, 2026-11-24).
 
@@ -84,10 +84,11 @@ Everything is in the GitHub repository (private): `thinkhealthcareandsafety/aed-
 
 | Item | State |
 |---|---|
-| Call button, speaker, calling the company's team | Wired or planned, **not built**. |
+| Call button and calling the company's team | **Built in software** (4.8.0): hold 3 s, call list, emergency numbers refused. A real call Pi to phone with sound works. The button is not yet tested on the Pi; the speaker is not fitted, so the caller cannot be heard at the cabinet. |
+| Temperature and humidity sensor | **Built** (4.9.x): SHT40, SHT31 and DHT22. DHT22 reads on the Pi; not yet switched on in the dashboard. |
 | **Central system for many cabinets** | **Does not exist. This is your main job.** |
 | Many users with roles | Not built. Today there is one shared password. |
-| Automated tests | Only the door logic has tests. The rest was tested by hand. |
+| Automated tests | 80 tests (calls, door, climate and DHT22) plus a browser check of every page. The detector and the web server are still tested by hand. |
 | 2-week soak test with the real AED | Not done yet. |
 
 **A lesson learned.** The first Pi's SD card died and took the settings with it, because nothing was copied off the Pi. We now have `backup.sh` and `restore.sh`, but **the real fix for a fleet is that the central system holds each box's settings**, so a replacement box can be set up in minutes.

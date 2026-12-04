@@ -17,6 +17,7 @@
 | [hardware.md](hardware.md) | Parts list, wiring pictures, cabinet layout |
 | [defibtech-signals.md](defibtech-signals.md) | How the Lifeline signals "needs attention" |
 | [central-system.md](central-system.md) | Design of the central system for many cabinets |
+| [features.md](features.md) | **What the box can do today**, with the status of every feature |
 | [platform-requirements.md](platform-requirements.md) | Brief for the platform (centre) team: requirements, edge-to-platform API, build order, open questions |
 | [climate-sensor.md](climate-sensor.md) | Design for the cabinet temperature and humidity sensor |
 | [aed-profiles.md](aed-profiles.md) | Design for supporting other AED models (first: ZOLL AED Plus) |
