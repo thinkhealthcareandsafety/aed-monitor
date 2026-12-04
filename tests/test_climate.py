@@ -209,6 +209,15 @@ class Dht22(unittest.TestCase):
             os.close(wfd)
         self.assertEqual(climate.bits_from_events(got), data)
 
+    def test_start_signal_command(self):
+        cmd = climate.DHT22Sensor(22).start_cmd()
+        self.assertEqual(cmd, "pinctrl set 22 op dl && sleep 0.002 && pinctrl set 22 ip pu")
+
+    def test_extra_edges_before_the_answer_are_ignored(self):
+        data = dht_frame(433, 247)                              # our own low pulse and release come first
+        lead = [(100_000, False), (8_000_000, True)]
+        self.assertEqual(climate.bits_from_events(lead + dht_events(data, lead=False, start=8_040_000)), data)
+
     def test_struct_sizes_match_the_kernel(self):
         import struct as st
         self.assertEqual(st.calcsize(climate.REQUEST_FMT), 592)

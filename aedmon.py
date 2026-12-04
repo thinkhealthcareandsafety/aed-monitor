@@ -88,7 +88,7 @@ try:                      # optional: exact pitch and 50 ms timing for the beep 
 except ImportError:
     np = None
 
-VERSION = "4.9.1"
+VERSION = "4.9.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("aedmon")
 mono = time.monotonic   # for durations: immune to clock jumps (the Pi has no RTC)

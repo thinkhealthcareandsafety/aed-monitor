@@ -2,6 +2,9 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## 4.9.2 (2026-12-04)
+- **DHT22 reader fix:** on the real Pi 3B+ about half of the readings failed with "only 37 to 39 bits": the first version released the pin and only then asked the kernel to listen for edges, which takes a few hundred microseconds, so the first bits were lost. Now the edge listener is armed first and `pinctrl` sends the start signal afterwards (low for a few ms, then released). Two more tests. To be re-checked on the Pi with `python3 climatetest.py dht22`.
+
 ## 4.9.1 (2026-12-04)
 - `climatetest.py`: bench test that reads the sensor directly and prints temperature, humidity and dew point (`python3 climatetest.py dht22`, `sht4x`, `sht3x`). Stop the monitor first.
 - **DHT22 / AM2302 support** for the cabinet climate sensor (Settings, Climate sensor: sensor type `dht22`, data pin `climate.gpio`, default GPIO22 = physical pin 15; wiring in `docs/img/dht22-wiring.png`). Read through the kernel GPIO character device (`/dev/gpiochip0`, uAPI v2) with the standard library only: the kernel time-stamps every edge, so no extra package is needed. Up to 4 tries per reading, checksum and range checks, the last 40 pulses are decoded (so a missed first edge does not matter). Same alerts, card and charts as the SHT sensors. Pins 18 to 21 are refused (microphone).

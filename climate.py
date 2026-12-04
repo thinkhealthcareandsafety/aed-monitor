@@ -9,6 +9,7 @@ import math
 import os
 import select
 import struct
+import subprocess
 import time
 
 I2C_SLAVE = 0x0703
@@ -215,7 +216,7 @@ class Judge:
 # --------------------------------------------------------------------------
 # DHT22 / AM2302: one data wire, timing based. Read through the kernel's GPIO character device
 # (uAPI v2, standard library only): the kernel stamps every edge, so Python's own timing jitter
-# does not matter. The line is pulled low for 3 ms, then released and every edge is recorded.
+# does not matter. The edge listener is armed first, then pinctrl pulls the line low for a few ms and lets go.
 # --------------------------------------------------------------------------
 GPIO_V2_GET_LINE_IOCTL = 0xC250B407        # _IOWR(0xB4, 0x07, struct gpio_v2_line_request)  (592 bytes)
 GPIO_V2_LINE_SET_CONFIG_IOCTL = 0xC110B40D  # _IOWR(0xB4, 0x0D, struct gpio_v2_line_config)   (272 bytes)
@@ -286,7 +287,14 @@ class DHT22Sensor:
         self.gpio, self.chip, self.tries = int(gpio), int(chip), int(tries)
         self.t_offset, self.h_offset = float(t_offset), float(h_offset)
 
+    def start_cmd(self):
+        """Shell line that gives the DHT22 its start signal: pull the data pin low for a few ms, then let it go.
+        Uses 'pinctrl' (part of Raspberry Pi OS, the monitor uses it for the door sensor and call button too)."""
+        return "pinctrl set %d op dl && sleep 0.002 && pinctrl set %d ip pu" % (self.gpio, self.gpio)
+
     def _once(self):
+        """Arm the edge listener FIRST, then send the start signal, so no edge of the answer is missed
+        (the first version released the pin and only then asked the kernel to listen: it lost the first bits)."""
         path = "/dev/gpiochip%d" % self.chip
         try:
             cfd = os.open(path, os.O_RDWR)
@@ -294,14 +302,15 @@ class DHT22Sensor:
             raise ClimateError("cannot open %s (%s). Is the monitor allowed to use GPIO?" % (path, e.strerror or e))
         lfd = -1
         try:
+            flags = FLAG_INPUT | FLAG_EDGE_RISING | FLAG_EDGE_FALLING | FLAG_BIAS_PULL_UP
             req = bytearray(struct.pack(REQUEST_FMT, self.gpio, *([0] * 63), b"aedmon-dht22".ljust(32, b"\0"),
-                                        FLAG_OUTPUT, 0, 0, 0, 0, 0, 0, bytes(240), 1, 128, 0, 0, 0, 0, 0, 0))
-            fcntl.ioctl(cfd, GPIO_V2_GET_LINE_IOCTL, req, True)       # the pin is now an output, driven low
+                                        flags, 0, 0, 0, 0, 0, 0, bytes(240), 1, 128, 0, 0, 0, 0, 0, 0))
+            fcntl.ioctl(cfd, GPIO_V2_GET_LINE_IOCTL, req, True)       # listening for edges from now on
             lfd = struct.unpack_from("<i", req, len(req) - 4)[0]
-            time.sleep(0.003)                                        # start signal: low for at least 1 ms
-            cfg = struct.pack(CONFIG_FMT, FLAG_INPUT | FLAG_EDGE_RISING | FLAG_EDGE_FALLING | FLAG_BIAS_PULL_UP,
-                              0, 0, 0, 0, 0, 0, bytes(240))
-            fcntl.ioctl(lfd, GPIO_V2_LINE_SET_CONFIG_IOCTL, cfg)     # release the line and record every edge
+            try:
+                subprocess.run(["sh", "-c", self.start_cmd()], capture_output=True, timeout=3)
+            except (OSError, subprocess.SubprocessError) as e:
+                raise ClimateError("cannot run 'pinctrl' (%s)" % e)
             return capture_events(lfd)
         except OSError as e:
             raise ClimateError("cannot use GPIO%d (%s). Is another program using that pin?" % (self.gpio, e.strerror or e))
