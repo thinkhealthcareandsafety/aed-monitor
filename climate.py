@@ -260,6 +260,49 @@ def bits_from_events(events):
     return value.to_bytes(5, "big")
 
 
+def _decode_intervals(times, lo=50.0, hi=150.0, split=98.5):
+    """Bit period (a falling edge to the next falling edge, or a rising edge to the next): about 77 us for a 0
+    and 120 us for a 1. Only the last 40 count. Works even when the opposite kind of edge was lost."""
+    gaps = [(b - a) / 1000.0 for a, b in zip(times, times[1:])]
+    if len(gaps) < 40:
+        raise ClimateError("too few edges (%d)" % len(gaps))
+    bits = gaps[-40:]
+    if any(g < lo or g > hi for g in bits):
+        raise ClimateError("DHT22 timing is distorted")
+    value = 0
+    for g in bits:
+        value = (value << 1) | (1 if g > split else 0)
+    return value.to_bytes(5, "big")
+
+
+def frames_from_events(events):
+    """Up to three readings of the same signal, best first: from the high pulses, from the falling edges and from the
+    rising edges. A DHT22 pulse of 27 us is sometimes merged by the Pi's interrupt, so one decoder alone fails now and then."""
+    ev = sorted(events)
+    frames, error = [], None
+    for how in (lambda: bits_from_events(ev),
+                lambda: _decode_intervals([t for t, r in ev if not r]),
+                lambda: _decode_intervals([t for t, r in ev if r])):
+        try:
+            frames.append(how())
+        except ClimateError as e:
+            error = error or e
+    if not frames:
+        raise error or ClimateError("no signal from the DHT22 (check the wiring and the pin)")
+    return frames
+
+
+def decode_events(events):
+    """(temperature, humidity) from the recorded edges: the first of the three decodings whose checksum is right."""
+    error = None
+    for frame in frames_from_events(events):
+        try:
+            return decode_dht22(frame)
+        except ClimateError as e:
+            error = error or e
+    raise error
+
+
 def parse_events(buf):
     out = []
     for off in range(0, len(buf) - EVENT_SIZE + 1, EVENT_SIZE):
@@ -325,7 +368,7 @@ class DHT22Sensor:
             if attempt:
                 time.sleep(2.2)                 # a DHT22 needs 2 s between readings
             try:
-                t, h = decode_dht22(bits_from_events(self._once()))
+                t, h = decode_events(self._once())
             except ClimateError as e:
                 last = e
                 continue

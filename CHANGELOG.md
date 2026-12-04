@@ -2,6 +2,9 @@
 
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
+## 4.9.3 (2026-12-04)
+- **DHT22 reader, more robust:** on the real Pi about 1 reading in 5 still lost an edge (the 27 us pulses are sometimes merged by the Pi's interrupt). The same signal is now decoded three ways (high-pulse widths, falling-edge periods, rising-edge periods) and the first one with a correct checksum is used, so a single lost edge no longer fails the reading. Three more tests.
+
 ## 4.9.2 (2026-12-04)
 - **DHT22 reader fix:** on the real Pi 3B+ about half of the readings failed with "only 37 to 39 bits": the first version released the pin and only then asked the kernel to listen for edges, which takes a few hundred microseconds, so the first bits were lost. Now the edge listener is armed first and `pinctrl` sends the start signal afterwards (low for a few ms, then released). Two more tests. To be re-checked on the Pi with `python3 climatetest.py dht22`.
 

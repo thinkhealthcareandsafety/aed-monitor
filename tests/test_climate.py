@@ -218,6 +218,30 @@ class Dht22(unittest.TestCase):
         lead = [(100_000, False), (8_000_000, True)]
         self.assertEqual(climate.bits_from_events(lead + dht_events(data, lead=False, start=8_040_000)), data)
 
+    def test_a_lost_rising_edge_is_recovered(self):
+        data = dht_frame(433, 247)
+        ev = dht_events(data)
+        rises = [i for i, (_, r) in enumerate(ev) if r]
+        broken = [e for i, e in enumerate(ev) if i != rises[20]]          # one 27 us pulse was merged by the Pi
+        with self.assertRaises(climate.ClimateError):
+            climate.decode_dht22(climate.bits_from_events(broken))        # the old decoder alone fails or is wrong
+        self.assertEqual(climate.decode_events(broken), climate.decode_dht22(data))
+
+    def test_a_lost_falling_edge_is_recovered(self):
+        data = dht_frame(433, 247)
+        ev = dht_events(data)
+        falls = [i for i, (_, r) in enumerate(ev) if not r]
+        broken = [e for i, e in enumerate(ev) if i != falls[15]]
+        self.assertEqual(climate.decode_events(broken), climate.decode_dht22(data))
+
+    def test_clean_signal_and_wrong_checksum(self):
+        data = dht_frame(433, 247)
+        self.assertEqual(climate.decode_events(dht_events(data)), climate.decode_dht22(data))
+        bad = bytearray(data)
+        bad[4] ^= 1
+        with self.assertRaises(climate.ClimateError):
+            climate.decode_events(dht_events(bytes(bad)))
+
     def test_struct_sizes_match_the_kernel(self):
         import struct as st
         self.assertEqual(st.calcsize(climate.REQUEST_FMT), 592)
