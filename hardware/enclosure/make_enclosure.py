@@ -23,7 +23,22 @@ PI_X, PI_Y, STAND_H = 14.0, 12.0, 5.0
 PI_HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)]
 # ---- other parts ----
 CAM = dict(cx=PI_X + 45.0, cz=26.0, w=25.0, h=24.0, lens_d=9.0)         # camera board on the front wall
-SPK = dict(x0=104.0, y0=12.0, w=40.0, l=70.0)                            # speaker 40 x 70 (4070) under the lid
+# speaker under the lid. 2440 = 4 ohm 2 W slim speaker, 40 x 20 x 5.8 mm, mounting holes 36 x 16 mm (from its drawing);
+# 4070 = 4 ohm 3 W, 70 x 40 mm (the thickness is not known: 16 mm assumed).
+SPEAKERS = {
+    "2440": dict(cx=124.0, cy=47.0, w=20.0, l=40.0, t=5.8, hole_dx=16.0, hole_dy=36.0, grille_cols=[-6, -2, 2, 6],
+                 grille_rows=[-15.75 + 4.5 * j for j in range(8)]),
+    "4070": dict(cx=124.0, cy=47.0, w=40.0, l=70.0, t=16.0, hole_dx=0.0, hole_dy=0.0, grille_cols=[-17.5 + 5.0 * i for i in range(8)],
+                 grille_rows=[-32.5 + 5.0 * j for j in range(14)]),
+}
+SPK = dict(SPEAKERS["2440"])
+SPK_POST_H = 4.0                                                          # posts that hold the 2440 under the lid
+
+
+def set_speaker(name):
+    SPK.clear()
+    SPK.update(SPEAKERS[name])
+    SPK["name"] = name
 MIC = dict(x=20.0, y=82.0)                                               # microphone sound hole in the lid
 BUTTON_D, CABLE_D = 12.0, 8.0                                            # optional button hole, cable pass-throughs
 
@@ -126,17 +141,50 @@ def make_lid():
     for px, py in ((5.0, 5.0), (W - 5.0, 5.0), (5.0, D - 5.0), (W - 5.0, D - 5.0)):      # notches so the lip clears the posts
         ring = diff(ring, [cyl(px, py, z0 - LIP_H - 1, z0 + 1, 5.0)])
     parts = [plate, ring, cyl(MIC["x"], MIC["y"], z0 - 4.0, z0 + 0.1, 5.0)]               # seal ring for the microphone
+    if SPK["hole_dx"]:                                                                      # four posts for the slim speaker's screws
+        for sx in (-0.5, 0.5):
+            for sy in (-0.5, 0.5):
+                parts.append(cyl(SPK["cx"] + sx * SPK["hole_dx"], SPK["cy"] + sy * SPK["hole_dy"], z0 - SPK_POST_H, z0 + 0.1, 2.5))
     lid = union(parts)
     cut = []
     for px, py in ((5.0, 5.0), (W - 5.0, 5.0), (5.0, D - 5.0), (W - 5.0, D - 5.0)):
         cut.append(cyl(px, py, z0 - 5.0, z0 + LID_T + 1, 1.7))
         cut.append(cyl(px, py, z0 + LID_T - 1.5, z0 + LID_T + 1, 3.25))                    # screw head recess
     cut.append(cyl(MIC["x"], MIC["y"], z0 - 5.0, z0 + LID_T + 1, 1.25))                    # microphone sound hole
-    for i in range(8):                                                                      # speaker grille
-        for j in range(14):
-            cut.append(cyl(SPK["x0"] + 2.5 + 5.0 * i, SPK["y0"] + 3.0 + 5.0 * j, z0 - 1.0, z0 + LID_T + 1, 1.25, sections=16))
+    if SPK["hole_dx"]:                                                                      # pilot holes for M2 self-tapping screws
+        for sx in (-0.5, 0.5):
+            for sy in (-0.5, 0.5):
+                cut.append(cyl(SPK["cx"] + sx * SPK["hole_dx"], SPK["cy"] + sy * SPK["hole_dy"], z0 - SPK_POST_H - 0.1, z0 + 1.9, 0.85, sections=16))
+    for gx in SPK["grille_cols"]:                                                           # speaker grille
+        for gy in SPK["grille_rows"]:
+            cut.append(cyl(SPK["cx"] + gx, SPK["cy"] + gy, z0 - 1.0, z0 + LID_T + 1, 1.2, sections=16))
     cut.append(box(30.0, 90.0, 30.0, 48.0, z0 + LID_T - 0.6, z0 + LID_T + 1))             # sticker recess (cabinet ID or QR code), over the Pi
     return diff(lid, cut)
+
+
+def parts():
+    """Simple stand-ins for the real parts (nominal sizes), to check the fit: list of (name, mesh, colour)."""
+    z_pi = FLOOR + STAND_H
+    pi = [box(PI_X, PI_X + 85, PI_Y, PI_Y + 56, z_pi, z_pi + 1.4),
+          box(PI_X + 85 - 17, PI_X + 87, PI_Y + 22, PI_Y + 36, z_pi + 1.4, z_pi + 17.4),      # USB
+          box(PI_X + 85 - 17, PI_X + 87, PI_Y + 38, PI_Y + 52, z_pi + 1.4, z_pi + 17.4),      # USB
+          box(PI_X + 85 - 21, PI_X + 86, PI_Y + 3, PI_Y + 19, z_pi + 1.4, z_pi + 15.9),       # Ethernet
+          box(PI_X + 7, PI_X + 58, PI_Y + 51, PI_Y + 55, z_pi + 1.4, z_pi + 10.4),            # 40-pin header
+          box(PI_X + 10.6 - 4, PI_X + 10.6 + 4, PI_Y - 1.5, PI_Y + 5, z_pi + 1.4, z_pi + 4.9)]  # micro-USB power
+    cam_y = WALL + 0.3
+    cam = [box(CAM["cx"] - CAM["w"] / 2, CAM["cx"] + CAM["w"] / 2, cam_y, cam_y + 1.2, CAM["cz"] - CAM["h"] / 2, CAM["cz"] + CAM["h"] / 2),
+           cyl(CAM["cx"], CAM["cz"], cam_y - 0.2, cam_y + 5.5, 4.0, axis="y")]
+    amp = [box(62, 82, 70, 88, FLOOR + 1.0, FLOOR + 2.6), box(72, 82, 71, 80, FLOOR + 2.6, FLOOR + 11.6)]
+    mic = [box(MIC["x"] - 7, MIC["x"] + 7, MIC["y"] - 7, MIC["y"] + 7, H - 6.0, H - 4.4)]
+    ztop = H - (SPK_POST_H if SPK["hole_dx"] else 0)
+    spk = [box(SPK["cx"] - SPK["w"] / 2, SPK["cx"] + SPK["w"] / 2, SPK["cy"] - SPK["l"] / 2, SPK["cy"] + SPK["l"] / 2, ztop - 1.2, ztop),
+           box(SPK["cx"] - SPK["w"] / 2 + 2, SPK["cx"] + SPK["w"] / 2 - 2, SPK["cy"] - SPK["l"] / 2 + 2, SPK["cy"] + SPK["l"] / 2 - 2,
+               ztop - SPK["t"], ztop - 1.2)]
+    return [("Raspberry Pi 3B+", trimesh.util.concatenate(pi), (0.20, 0.62, 0.30)),
+            ("Camera", trimesh.util.concatenate(cam), (0.55, 0.30, 0.75)),
+            ("Amplifier", trimesh.util.concatenate(amp), (0.85, 0.28, 0.28)),
+            ("Microphone", trimesh.util.concatenate(mic), (0.90, 0.72, 0.15)),
+            ("Speaker " + SPK.get("name", "2440"), trimesh.util.concatenate(spk), (0.20, 0.45, 0.95))]
 
 
 def report(name, m):
@@ -146,7 +194,12 @@ def report(name, m):
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "."
+    out = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "."
+    if "--speaker" in sys.argv:
+        set_speaker(sys.argv[sys.argv.index("--speaker") + 1])
+    else:
+        set_speaker("2440")
+    print("speaker:", SPK["name"])
     base, lid = make_base(), make_lid()
     report("base", base)
     report("lid", lid)

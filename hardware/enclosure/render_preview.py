@@ -90,8 +90,19 @@ def plan(path):
     for px, py in ((5, 5), (W - 5, 5), (5, D - 5), (W - 5, D - 5)):
         ax.add_patch(Circle((px, py), 3.5, fc="#ffe0b2", ec="#e65100"))
     s = M.SPK
-    ax.add_patch(Rectangle((s["x0"], s["y0"]), s["w"], s["l"], fc="#d6e4ff", ec="#1a4fb4", lw=2))
-    ax.text(s["x0"] + s["w"] / 2, s["y0"] + s["l"] / 2, "Speaker\n4070\n40 x 70\nunder the lid\n(grille above)", ha="center", va="center", fontsize=8, color="#1a4fb4")
+    ax.add_patch(Rectangle((s["cx"] - s["w"] / 2, s["cy"] - s["l"] / 2), s["w"], s["l"], fc="#d6e4ff", ec="#1a4fb4", lw=2))
+    if s["hole_dx"]:
+        for sx in (-0.5, 0.5):
+            for sy in (-0.5, 0.5):
+                ax.add_patch(Circle((s["cx"] + sx * s["hole_dx"], s["cy"] + sy * s["hole_dy"]), 1.6, fc="#ffe0b2", ec="#e65100"))
+    for gx in s["grille_cols"]:
+        for gy in s["grille_rows"]:
+            ax.add_patch(Circle((s["cx"] + gx, s["cy"] + gy), 1.2, fc="white", ec="#1a4fb4", lw=0.5))
+    small = s["w"] < 30
+    ax.text(s["cx"], s["cy"] + s["l"] / 2 + 3 if small else s["cy"] - 4,
+            "Speaker %s, %g x %g mm\nunder the lid (grille above)" % (s["name"], s["l"], s["w"]) if small else
+            "Speaker %s\n%g x %g mm\nunder the lid\n(grille above)" % (s["name"], s["l"], s["w"]),
+            ha="center", va="top" if small else "center", fontsize=8, color="#1a4fb4")
     ax.add_patch(Circle((M.MIC["x"], M.MIC["y"]), 5, fc="#fff3c4", ec="#b8860b", lw=2))
     ax.text(M.MIC["x"], M.MIC["y"] - 8, "Microphone\n(hole in the lid)", ha="center", va="top", fontsize=7, color="#7a5b00")
     ax.add_patch(Rectangle((60, 72), 24, 16, fc="#fde2e4", ec="#b3261e", lw=1.5))
@@ -127,8 +138,17 @@ def plan(path):
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "."
+    out = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "."
+    M.set_speaker(sys.argv[sys.argv.index("--speaker") + 1] if "--speaker" in sys.argv else "2440")
     base, lid = M.make_base(), M.make_lid()
+    comp = {n: (m, c) for n, m, c in M.parts()}
+    sp_name = [n for n in comp if n.startswith("Speaker")][0]
+    inside = [comp[n] for n in comp if n not in (sp_name, "Microphone")]
+    view([base] + [m for m, c in inside], [(0.62, 0.68, 0.76)] + [c for m, c in inside], out + "/enclosure_parts_inside.png", elev=48, azim=-62,
+         title="Parts inside the base (lid removed): Pi, camera, amplifier")
+    below = [lid, comp[sp_name][0], comp["Microphone"][0]]
+    view(below, [(0.82, 0.84, 0.88), comp[sp_name][1], comp["Microphone"][1]], out + "/enclosure_lid_underside.png", elev=-52, azim=-60,
+         title="Lid from below: %s, microphone and seal ring" % sp_name.lower())
     lifted = lid.copy()
     lifted.apply_translation((0, 0, 30))
     view([base, lifted], [(0.30, 0.52, 0.80), (0.85, 0.87, 0.90)], out + "/enclosure_open.png", title="Enclosure with the lid lifted")
