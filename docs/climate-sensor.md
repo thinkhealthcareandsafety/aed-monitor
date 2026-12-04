@@ -1,6 +1,6 @@
 # Cabinet temperature and humidity sensor
 
-Status: **software built in 4.9.0 (2026-11-30), not yet tested on a real sensor.** Still to do: wire the GY-SHT40, `sudo ./install-pi.sh --climate` and reboot, `i2cdetect -y 1` (expect 44), switch it on in Settings, compare with a reference thermometer and set the offsets, add the climate values to the report and CSV. Designed on 2026-11-25. Goal: know the air temperature and humidity around the AED and alert before they leave the AED's allowed range.
+Status: **software built (4.9.0 to 4.9.3). The DHT22 is wired and reads on the real Pi (2026-12-04); the SHT40 is not yet wired.** Still to do: wire the GY-SHT40, `sudo ./install-pi.sh --climate` and reboot, `i2cdetect -y 1` (expect 44), switch it on in Settings, compare with a reference thermometer and set the offsets, add the climate values to the report and CSV. Designed on 2026-11-25. Goal: know the air temperature and humidity around the AED and alert before they leave the AED's allowed range.
 
 ## Hardware
 - Sensor: **SHT31 or SHT40 (I2C)** recommended (about ±0.3 °C, ±2 % RH). BME280 or AHT20 are possible. Avoid DHT22 (timing-sensitive, unreliable on Linux).
@@ -13,6 +13,12 @@ Status: **software built in 4.9.0 (2026-11-30), not yet tested on a real sensor.
 
 ## DHT22 (added 4.9.1, 2026-12-04)
 The owner also has a DHT22 module (3 pins). Wiring: `+` to pin 17 (3.3 V), `OUT` to pin 15 (GPIO22), `-` to pin 20 (GND), see `img/dht22-wiring.png`. In Settings, Climate sensor: sensor type `dht22`, data pin 22, tick "Sensor fitted". It is read with the kernel GPIO character device (no package to install); the monitor's user must be in the `gpio` group (the default `pi`-style user is). Less reliable than the SHT40 (timing based), so the reader tries up to 4 times and checks the checksum and range.
+
+Bench test: stop the monitor (`sudo systemctl stop aed-monitor`), run `python3 climatetest.py dht22 --count 10`, start it again. History of the first runs on the real Pi 3B+ (2026-12-04):
+- 4.9.1: 3 of 5 and 1 of 5 readings worked; the rest failed with "only 37 to 39 bits". Cause: the kernel edge listener was armed after the pin was released, so the first bits were lost.
+- 4.9.2 (listener armed first, start signal sent with `pinctrl`): 4 of 5. The one failure lost a single bit; the Pi's interrupt sometimes merges the 27 us pulses.
+- 4.9.3 (the same signal decoded by high-pulse widths, falling-edge periods and rising-edge periods, first correct checksum wins): to be re-checked on the Pi.
+Readings looked right (30.4 to 31.1 C, 62 to 84 % in a warm room); a reading of 34.5 C and 100 % was the owner breathing on the sensor. The dashboard monitor has not yet been switched to the DHT22 (Settings, Climate sensor). Known limits: a DHT22 can only be read every 2 s; keep GPIO22 (pin 15) free for it.
 
 ## Chosen module (2026-11-30)
 Owner is buying the **GY-SHT40** (Probots SKU PRO6340, about Rs 299): SHT40 chip, I2C address fixed at 0x44, pins printed VIN, GND, SCL, SDA (note the order). Power it from 3.3 V. The code must support the SHT4x protocol as well as SHT3x: SHT4x measure command is the single byte 0xFD (high precision), wait about 10 ms, read 6 bytes (temperature 2 bytes + CRC, humidity 2 bytes + CRC, same CRC-8 as SHT3x); T = -45 + 175 * raw / 65535; RH = -6 + 125 * raw / 65535 (clamp 0 to 100). Do not use the internal heater in normal operation (it warms the reading). Readings of exactly 125 C and 100 % mean a wiring or address fault: treat as a failed read.

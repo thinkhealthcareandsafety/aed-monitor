@@ -328,6 +328,20 @@ Wiring: one wire to pin 11 (GPIO17), the other to pin 9 (GND), normally-closed s
 
 CLOSED (magnet near) and OPEN (magnet away) must alternate. A normally-open switch gives the opposite: tick "Normally-open switch" in the settings.
 
+## 13c. Temperature and humidity sensor (PI)
+
+Wiring: DHT22 `+` to pin 17, `OUT` to pin 15, `-` to pin 20 (picture: `docs/img/dht22-wiring.png`). SHT40 or SHT31: VIN pin 17, GND pin 20, SDA pin 3, SCL pin 5 (switch I2C on first: `sudo raspi-config nonint do_i2c 0`, reboot).
+
+Bench test (stop the monitor first so two programs do not use the pin at once):
+```
+sudo systemctl stop aed-monitor
+python3 climatetest.py dht22 --count 10
+python3 climatetest.py sht4x
+sudo systemctl start aed-monitor
+```
+Good output: `1. OK    temperature 27.4 C   humidity 48 %   dew point 15.7 C`. A DHT22 may fail now and then; the monitor retries by itself. Check the SHT40 is seen on the bus: `i2cdetect -y 1` (it shows 44).
+Then switch it on in the dashboard: Settings, Climate sensor, sensor type, tick "Sensor fitted", Save. Details: `docs/climate-sensor.md`.
+
 ## 14. Move to a new Pi: backup and restore (PI)
 
 **Easy way (recommended): `backup.sh` and `restore.sh`.** The backup holds your settings (alert keys, dashboard password, camera box, calibration), the history database, snapshots, saved Wi-Fi networks and the boot config. It has passwords inside: keep it private, never put it in GitHub.
