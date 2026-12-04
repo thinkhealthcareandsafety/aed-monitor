@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Parametric enclosure v3 for the AED Monitor box: SLIM (96 x 96 x 32 mm), the fan on the lid, every Raspberry Pi 3B+ port reachable from outside
-(USB x4 and Ethernet on the right wall, power / HDMI / audio on the front wall, SD card on the left wall), the speaker grille on the back wall.
+(USB x4 and Ethernet on the right wall, power / HDMI / audio on the front wall, SD card on the left wall, the camera ribbon through a slot in the lid), the speaker grille on the back wall.
 The microphone and the camera sit OUTSIDE in small pods on cables, the DHT22 in a vented pocket on the outside of the left wall, the door switch outside.
 Makes base.stl, lid.stl, micpod.stl, micpod_back.stl, campod.stl, campod_back.stl, assembled.stl.
 
@@ -34,8 +34,8 @@ GX12 = dict(d=12.4, pos=[(14.0, 14.0), (32.0, 14.0)])
 # ---- DHT22 pocket on the outside of the LEFT wall (module body 15.1 x 25 x 7.7, nominal), lying flat, open at the top ----
 NOSE = dict(y0=62.0, y1=92.0, z0=4.0, z1=26.0, depth=16.0, wall=2.0)
 AMP = dict(x0=62.0, x1=82.0, y0=62.0, y1=80.0)                 # amplifier board zone (about 20 x 18, nominal)
-# ---- camera ribbon slot in the front wall (above the HDMI and audio openings) ----
-CAM_SLOT = dict(cx=PI_X + 45.0, w=20.0, z0=20.0, z1=23.0)
+# ---- camera ribbon slot in the LID, above the Pi's camera (CSI) connector (position nominal: check on a real Pi); the ribbon rises straight up and out ----
+CAM_SLOT = dict(cx=PI_X + 45.0, cy=PI_Y + 5.0, w=20.0, d=3.0)
 # ---- pods (separate printed parts) ----
 PODS = {
     "mic": dict(inner=(16.4, 16.4, 6.0), hole_d=2.5, notch=6.0, board=(14.0, 14.0, 1.6)),
@@ -122,11 +122,10 @@ def make_base():
     cut.append(box(xr0, xr1, PI_Y + 2.25 - 0.3, PI_Y + 18.25 + 0.8, Z_TOP - 0.5, Z_TOP + 13.5 + 0.8))
     cut.append(box(xr0, xr1, PI_Y + 22.45 - 0.8, PI_Y + 35.55 + 0.8, Z_TOP - 0.5, Z_TOP + 15.6 + 0.9))
     cut.append(box(xr0, xr1, PI_Y + 40.45 - 0.8, PI_Y + 53.55 + 0.8, Z_TOP - 0.5, Z_TOP + 15.6 + 0.9))
-    # FRONT wall: micro-USB power, HDMI, audio jack (roomy, so plugs with their covers fit), camera ribbon slot above
+    # FRONT wall: micro-USB power, HDMI, audio jack (roomy, so plugs with their covers fit)
     cut.append(box(PI_X + 10.6 - 5.5, PI_X + 10.6 + 5.5, -1.0, WALL + 1.0, Z_TOP - 1.2, Z_TOP + 5.3))
     cut.append(box(PI_X + 32.0 - 11.0, PI_X + 32.0 + 11.0, -1.0, WALL + 1.0, Z_TOP - 0.8, Z_TOP + 10.2))
     cut.append(cyly(PI_X + 53.5, Z_TOP + 3.2, -1.0, WALL + 1.0, 5.0))
-    cut.append(box(CAM_SLOT["cx"] - CAM_SLOT["w"] / 2, CAM_SLOT["cx"] + CAM_SLOT["w"] / 2, -1.0, WALL + 1.0, CAM_SLOT["z0"], CAM_SLOT["z1"]))
     # LEFT wall: SD card opening, air slots, wire hole into the DHT22 pocket
     cut.append(box(-1.0, WALL + 1.0, PI_Y + 28.0 - 8.0, PI_Y + 28.0 + 8.0, FLOOR + 0.7, FLOOR + STAND_H + 1.0))
     for y in (12.0, 46.0, 54.0):
@@ -177,6 +176,8 @@ def make_lid():
             hx, hy = FAN["cx"] + sx * FAN["hole"], FAN["cy"] + sy * FAN["hole"]
             cut.append(cyl(hx, hy, z0 - 1.0, z0 + LID_T + 1, FAN["hole_d"] / 2, sections=24))
             cut.append(cyl(hx, hy, z0 + LID_T - 1.4, z0 + LID_T + 1, 3.1, sections=24))
+    cs = CAM_SLOT                                                                         # ribbon slot for the camera cable
+    cut.append(box(cs["cx"] - cs["w"] / 2, cs["cx"] + cs["w"] / 2, cs["cy"] - cs["d"] / 2, cs["cy"] + cs["d"] / 2, z0 - 1.0, z0 + LID_T + 1))
     cut.append(box(58.0, 90.0, 12.0, 40.0, z0 + LID_T - 0.6, z0 + LID_T + 1))             # sticker recess (cabinet ID or QR code)
     return diff(lid, cut)
 

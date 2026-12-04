@@ -99,8 +99,9 @@ def plan(path):
         ax.add_patch(Rectangle((cx - w / 2, 0), w, M.WALL, fc="white", ec="#333"))
         ax.text(cx, -2.2, lab, ha="center", va="bottom", fontsize=7)
     cs = M.CAM_SLOT
-    ax.add_patch(Rectangle((cs["cx"] - cs["w"] / 2, 0), cs["w"], M.WALL, fc="#6a1b9a"))
-    ax.text(cs["cx"] + 12, -8.5, "ribbon slot to the camera pod (higher up)", ha="left", va="bottom", fontsize=7, color="#6a1b9a")
+    ax.add_patch(Rectangle((cs["cx"] - cs["w"] / 2, cs["cy"] - cs["d"] / 2), cs["w"], cs["d"], fc="#6a1b9a", ec="#6a1b9a"))
+    ax.text(cs["cx"] + 12, -8.5, "camera ribbon: slot in the LID, above the Pi's camera connector", ha="left", va="bottom", fontsize=7, color="#6a1b9a")
+    ax.plot([cs["cx"] + 12, cs["cx"] + 6], [-8, cs["cy"] - 2], color="#6a1b9a", lw=0.8)
     ax.add_patch(Rectangle((0, M.PI_Y + 20), M.WALL, 16, fc="white", ec="#333"))
     ax.text(M.PI_X + 1, M.PI_Y + 28, "SD", ha="left", va="center", fontsize=6.5, color="#1b5e20")
     for i in range(8):

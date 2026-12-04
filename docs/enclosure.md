@@ -22,6 +22,7 @@ Status: **third design, not yet printed or fitted.** Slim: **96 x 96 x 32 mm** (
 ## What changed from version 2 (the owner's requests)
 - **Slimmer:** 32 mm high instead of 49. The fan no longer stands behind the Pi; it hangs under the lid over the low part of the board, so the box only has to be as tall as the Pi's USB ports plus a little air.
 - **Fan at the top:** 40 x 40 x 10 mm under the lid, blowing **out** through a 35 mm vent (with cross ribs) in the lid. Four M3 screws go from the top through the lid into the fan; the fan comes **without screws**, so buy four M3 screws about 16 mm long. Air comes in through slots in the floor and the left wall, and leaves through the lid (warm air rises).
+- **Camera cable opening on the top:** a 20 x 3 mm slot in the lid, just in front of the fan vent, above the Pi's camera (CSI) connector. The ribbon rises straight up and out. The slot position is nominal: check it on a real Pi (the connector is between the HDMI and audio jacks, near the front edge).
 - **All Pi ports reach the outside, with room for Ethernet later:** right wall: **Ethernet and two USB** (the other two USB ports are on the same board stack); front wall: **power (micro-USB), HDMI, audio jack**; left wall: **SD card**. The Pi sits so that the USB and Ethernet faces are about 1 mm behind the wall opening. The openings have 0.8 mm clearance.
 - **Speaker grille on the back wall** (the right wall now carries the ports). Only the slim 2440 (40 x 20 x 5.8 mm) fits there; the 4070 does not fit on a 96 mm wall.
 
@@ -33,7 +34,7 @@ Status: **third design, not yet printed or fitted.** Slim: **96 x 96 x 32 mm** (
 | Speaker 2440 | Back wall: grille holes through the wall, four posts for the speaker's own M2 screws (holes 36 x 16 mm). |
 | Amplifier (MAX98357A) | Inside behind the Pi, stuck down with foam tape. |
 | **Microphone (INMP441), outside** | In a pod (20.4 x 20.4 x 8 mm, 2.5 mm sound hole) on a cable to a **GX12 6-pin socket** on the back wall. The pod screws to the cabinet through two ears (M3). Foam or a rubber ring between the board and the sound hole. |
-| **Camera, outside** | In a pod (30.2 x 29.2 x 12 mm, 9 mm lens window) next to the AED, on the 15-pin ribbon cable, which enters through a slot in the front wall above the HDMI opening. The camera pod faces the AED status light. |
+| **Camera, outside** | In a pod (30.2 x 29.2 x 12 mm, 9 mm lens window) next to the AED, on the 15-pin ribbon cable, which leaves the box **through a slot in the lid** (20 x 3 mm, above the Pi's camera connector, in front of the fan). The camera pod faces the AED status light. |
 | **DHT22, slightly outside** | In a vented pocket on the outside of the **left wall** (lying flat, open at the top to push the module in, air slots on three sides, three wires through a hole into the box). |
 | **Door reed switch and call button, outside** | On cables to a **GX12 4-pin socket** (door switch 2 wires, button 2 wires) on the back wall. The switch and magnet are screwed to the cabinet door and frame. |
 | Lid | Four M2.5 self-tapping screws into small bosses in the corners (the Pi's rounded corners leave room), plus a 28 x 32 mm recess for a sticker (cabinet ID or QR code). |
@@ -42,7 +43,7 @@ Status: **third design, not yet printed or fitted.** Slim: **96 x 96 x 32 mm** (
 **How things are held:** by screw where there is a screw (Pi, lid, fan, speaker posts, pods on the cabinet); by press fit for the pod back plates and the DHT22 pocket (a dab of hot glue or foam if loose); GX12 screw-ring sockets for the cables that must come apart. For other sockets (JST, push-lock, 3.5 mm jack) tell me the part and its hole size.
 
 ## Checks done in code (not on a real Pi)
-Every part and every opening was checked by computer: none of the stand-ins for the Pi, amplifier, fan, speaker and DHT22 overlaps the box or the lid or one another; all port openings, the SD opening, the ribbon slot, the GX12 holes, the grille holes and the fan vent are open, and the walls between them are solid. All printed parts are watertight. This proves the model is consistent, **not** that the real parts fit: the sizes below are partly nominal.
+Every part and every opening was checked by computer: none of the stand-ins for the Pi, amplifier, fan, speaker and DHT22 overlaps the box or the lid or one another; all port openings, the SD opening, the ribbon slot in the lid, the GX12 holes, the grille holes and the fan vent are open, and the walls between them are solid. All printed parts are watertight. This proves the model is consistent, **not** that the real parts fit: the sizes below are partly nominal.
 
 ## Sizes used, and where they came from
 | Part | Size used | Source and confidence |
