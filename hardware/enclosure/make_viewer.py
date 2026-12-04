@@ -52,7 +52,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 </style>
 
 <h1>AED Box Enclosure</h1>
-<p class="sub">Raspberry Pi 3B+, camera, I2S microphone, amplifier and __SPEAKER_NAME__ speaker. First design, sizes of the small boards are nominal.</p>
+<p class="sub">Version 2: Pi 3B+, amplifier, fan and __SPEAKER_NAME__ speaker inside; microphone and camera in outside pods; DHT22 in a pocket on the back wall. Sizes of the small boards are nominal.</p>
 <div class="wrap">
   <div class="stage" id="stage"><canvas id="cv" role="img" aria-label="3D model of the enclosure, drag to rotate"></canvas>
     <div class="dim" id="dimtxt">150 x 96 x 49 mm</div>
@@ -65,10 +65,11 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <div class="rl" style="margin-top:8px"><label for="baseop">Box opacity</label><b id="baseopv">100 %</b></div><input id="baseop" type="range" min="15" max="100" value="100"></div>
     <div class="card"><h2>Parts</h2><div id="toggles"></div></div>
     <div class="card"><h2>Facts</h2><ul class="facts">
-      <li><span>Outside size</span><b>150 x 96 x 49 mm</b></li><li><span>Fixing ears</span><b>178 mm wide</b></li>
-      <li><span>Camera</span><b>front wall, 9 mm window</b></li><li><span>Microphone</span><b>lid, 2.5 mm hole</b></li>
-      <li><span>Cooling</span><b>floor and wall slots</b></li><li><span>Print</span><b>PETG or ASA, no supports</b></li></ul>
-      <p class="note" style="margin-top:8px">The camera wall must face the AED status light. Check the real board sizes with a caliper before printing.</p></div>
+      <li><span>Box</span><b>150 x 96 x 49 mm</b></li><li><span>With DHT22 pocket</span><b>112 mm deep</b></li>
+      <li><span>Fan</span><b>40 x 40 x 10, back wall, blows out</b></li><li><span>Speaker</span><b>right side wall grille</b></li>
+      <li><span>Sockets</span><b>2 x GX12 on the back wall</b></li><li><span>Pods</span><b>mic and camera, screw to the wall</b></li>
+      <li><span>Print</span><b>PETG or ASA, no supports</b></li></ul>
+      <p class="note" style="margin-top:8px">The pods are drawn beside the box, as printed. They go on the cabinet next to the AED, the camera pod facing the status light. Check the real board sizes with a caliper before printing.</p></div>
   </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -83,8 +84,8 @@ const scene = new THREE.Scene();
 scene.add(new THREE.AmbientLight(0xffffff, 0.62));
 const l1 = new THREE.DirectionalLight(0xffffff, 0.75); l1.position.set(120, 200, 160); scene.add(l1);
 const l2 = new THREE.DirectionalLight(0xffffff, 0.30); l2.position.set(-160, 60, -120); scene.add(l2);
-const camera = new THREE.PerspectiveCamera(32, 1, 5, 2000);
-const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; root.position.set(-75, -25, 48); scene.add(root);   // model z is up
+const camera = new THREE.PerspectiveCamera(32, 1, 5, 3000);
+const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; root.position.set(-DATA.center[0], -DATA.center[2], DATA.center[1]); scene.add(root);   // model z is up
 const lidGroup = new THREE.Group(); root.add(lidGroup);
 const groups = {};
 function decode(b64){ const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Float32Array(u.buffer); }
@@ -101,10 +102,10 @@ DATA.parts.forEach(p => {
   groups[p.id] = holder; mats[p.id] = m;
 });
 // orbit state
-let az = -0.95, el = 0.55, dist = 330, dirty = true, zoomed = false;
+let az = -0.95, el = 0.55, dist = DATA.dist, dirty = true, zoomed = false;
 const VIEWS = {iso: [-0.95, 0.55], front: [0, 0.02], top: [0, 1.5], side: [-1.5708, 0.02]};
 function place(){ const ce = Math.cos(el); camera.position.set(dist * ce * Math.sin(az), dist * Math.sin(el), dist * ce * Math.cos(az)); camera.lookAt(0, 0, 0); dirty = true; }
-function size(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!zoomed) { dist = 330 * Math.max(1, 1.5 / camera.aspect); place(); } dirty = true; }
+function size(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!zoomed) { dist = DATA.dist * Math.max(1, 1.5 / camera.aspect); place(); } dirty = true; }
 new ResizeObserver(size).observe(stage); size(); place();
 // pointers: one finger or the mouse rotates, two fingers pinch
 const pts = new Map(); let pinch = 0;
@@ -150,11 +151,21 @@ if __name__ == "__main__":
     base, lid = M.make_base(), M.make_lid()
     parts = [dict(id="base", name="Box (base)", color="#9db0c6", edges=True, onlid=False, b64=pack(base)),
              dict(id="lid", name="Lid", color="#d9e0e8", edges=True, onlid=True, b64=pack(lid))]
-    keys = {"Raspberry Pi 3B+": "pi", "Camera": "cam", "Amplifier": "amp", "Microphone": "mic"}
+    keys = {"Raspberry Pi 3B+": "pi", "Amplifier": "amp", "Fan 40 x 40 x 10": "fan", "DHT22": "dht"}
+    meshes = [base, lid]
     for name, mesh, col in M.parts():
         pid = keys.get(name, "spk")
-        hexcol = "#%02x%02x%02x" % tuple(int(255 * c) for c in col)
-        parts.append(dict(id=pid, name=name, color=hexcol, edges=False, onlid=pid in ("mic", "spk"), b64=pack(mesh)))
-    html = PAGE.replace("__SPEAKER_NAME__", M.SPK["name"]).replace("__DATA__", json.dumps({"parts": parts}))
+        parts.append(dict(id=pid, name=name, color="#%02x%02x%02x" % tuple(int(255 * c) for c in col), edges=False, onlid=False, b64=pack(mesh)))
+        meshes.append(mesh)
+    for label, mesh, col, board, bcol in M.pod_parts():
+        pid = "mic" if label.startswith("Mic") else "cam"
+        parts.append(dict(id=pid + "pod", name=label, color="#%02x%02x%02x" % tuple(int(255 * c) for c in col), edges=False, onlid=False, b64=pack(mesh)))
+        parts.append(dict(id=pid + "board", name=label.replace("pod", "board"), color="#%02x%02x%02x" % tuple(int(255 * c) for c in bcol), edges=False, onlid=False, b64=pack(board)))
+        meshes += [mesh, board]
+    import trimesh
+    allv = trimesh.util.concatenate(meshes).bounds
+    center = [float((allv[0][i] + allv[1][i]) / 2) for i in range(3)]
+    dist = float(max(allv[1] - allv[0]) * 1.9)
+    html = PAGE.replace("__SPEAKER_NAME__", M.SPK["name"]).replace("__DATA__", json.dumps({"parts": parts, "center": center, "dist": dist}))
     open(out, "w").write(html)
     print("wrote", out, "%.0f KB" % (len(html) / 1024))

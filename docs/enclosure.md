@@ -1,48 +1,64 @@
-# Enclosure for the AED Monitor box
+# Enclosure for the AED Monitor box (version 2, 2026-12-04)
 
-Status: **first design, 2026-12-04, not yet printed or fitted.** Made in code (parametric), so every size can be changed and the files made again. Files are in `hardware/enclosure/`:
+Status: **second design, not yet printed or fitted.** Made in code (parametric): change a size at the top of `hardware/enclosure/make_enclosure.py`, run it, and all files are made again. Files in `hardware/enclosure/`:
 
 | File | What it is |
 |---|---|
-| `base.stl`, `lid.stl` | The two parts to 3D print (the lid is already turned over: print it outer face down) |
-| `assembled.stl` | Both parts in place, for looking at in a viewer or CAD tool |
-| `make_enclosure.py` | The parametric model (sizes at the top). `pip install trimesh manifold3d numpy`, then `python3 make_enclosure.py .` (slim 2440 speaker, the default) or `python3 make_enclosure.py . --speaker 4070` (the bigger speaker) |
-| `render_preview.py` | Makes the pictures below |
-| `make_viewer.py` | Makes an interactive 3D viewer page (one HTML file): `python3 make_viewer.py viewer.html`. Rotate, zoom, lift the lid, show or hide each part |
-| `enclosure_plan.png`, `enclosure_open.png`, `enclosure_closed.png`, `enclosure_base_front.png`, `enclosure_parts_inside.png`, `enclosure_lid_underside.png` | Layout plan and 3D views, including the parts in place |
+| `base.stl`, `lid.stl` | The box and its lid (the lid is already turned over: print it outer face down) |
+| `micpod.stl`, `micpod_back.stl` | Microphone pod and its back plate (print with the front plate on the bed, open side up) |
+| `campod.stl`, `campod_back.stl` | Camera pod and its back plate |
+| `assembled.stl` | Everything together, for a viewer |
+| `make_enclosure.py` | The model. `pip install trimesh manifold3d numpy`, `python3 make_enclosure.py .` (slim 2440 speaker, the default) or `... . --speaker 4070` |
+| `render_preview.py`, `make_viewer.py` | The pictures below and the interactive 3D viewer page (`python3 make_viewer.py viewer.html`) |
 
 ![plan](../hardware/enclosure/enclosure_plan.png)
 ![open](../hardware/enclosure/enclosure_open.png)
-![parts inside](../hardware/enclosure/enclosure_parts_inside.png)
-![lid underside](../hardware/enclosure/enclosure_lid_underside.png)
+![inside](../hardware/enclosure/enclosure_parts_inside.png)
+![back](../hardware/enclosure/enclosure_back.png)
+![right](../hardware/enclosure/enclosure_right.png)
+![pods](../hardware/enclosure/enclosure_pods.png)
 
-## Design
-Outside **150 x 96 x 49 mm** with the lid (178 mm wide with the two fixing ears). Walls 2.5 mm, rounded corners, lid held by four M3 self-tapping screws into corner posts.
+## Design (the owner's layout)
+Box **150 x 96 x 49 mm** with the lid (112 mm deep with the DHT22 pocket, 178 mm wide with the fixing ears). Walls 2.5 mm, lid on four M3 self-tapping screws into corner posts.
 
-| Part | Where and how |
+| Part | Where and how it is fitted |
 |---|---|
-| Raspberry Pi 3B+ | On four 5 mm standoffs (hole pattern 58 x 49 mm, M2.5 self-tapping). Micro-USB (power) opening in the front wall, SD card opening in the left wall. |
-| Camera | Pocket on the inside of the **front wall** with a 9 mm window; open gap at the bottom for the ribbon cable. The front wall must face the AED's status light. |
-| Microphone (INMP441) | 2.5 mm sound hole in the lid at the back left, with a seal ring underneath (press the board's sound hole against it, with a ring of foam). Far from the speaker (about 85 mm). |
-| Speaker | **Default: the slim 4 ohm 2 W 2440** (40 x 20 x 5.8 mm, mounting holes 36 x 16 mm, from its drawing): four posts under the lid with M2 pilot holes, and a grille of 32 holes above the cone. The 4070 (70 x 40 mm) is the alternative (`--speaker 4070`): a grille of 112 holes, glued or foam-taped (its holes and thickness are not known; 16 mm assumed). The 2440 is quieter: cap the amplifier volume (2 W rating, the amplifier can give about 3 W into 4 ohm). |
-| Amplifier (MAX98357A) | Zone behind the Pi, stuck down with foam tape; short wires to the speaker. |
-| Call button | Optional 12 mm hole in the front wall (or take the button out on a cable). |
-| Climate sensor, door switch | **On cables, outside the box**: two 8 mm pass-throughs in the back wall. The sensor must sit away from the Pi's heat. |
-| Cooling | Floor slots under the Pi (cool air in), slots high on both side walls and the back wall (warm air out). Room for a heat sink; no fan in this design (a fan would add noise next to the microphone). |
+| Raspberry Pi 3B+ | Inside, on four 5 mm standoffs (holes 58 x 49 mm, M2.5 self-tapping screws). Micro-USB (power) opening in the front wall, SD card opening in the left wall. |
+| Fan 40 x 40 x 10 mm | Inside the **back wall**, blowing air **out** through a 35 mm vent (cross ribs); four M3 screws from outside through holes 32 x 32 mm apart. The fan comes **without screws**: buy four M3 screws about 16 mm long (wall 2.5 + fan 10 + thread) and nuts, or use them self-tapping into the fan frame. Air comes in through slots in the floor and the left wall. |
+| Speaker (default the slim 2440, 40 x 20 x 5.8 mm) | On the **right side wall**: grille holes through the wall, four posts with M2 pilot holes for the speaker's own screws (holes 36 x 16 mm). The 4070 (70 x 40 mm, thickness assumed 16 mm) is the alternative: a bigger grille, glued or foam-taped. |
+| Amplifier (MAX98357A) | Inside next to the speaker, stuck down with foam tape. |
+| **Microphone (INMP441), outside** | In a **pod** (20.4 x 20.4 x 8 mm, 2.5 mm sound hole) on a cable to a **GX12 6-pin socket** on the back wall. The pod screws to the cabinet through two ears (M3). Put foam or a rubber ring between the board and the sound hole. |
+| **Camera, outside** | In a **pod** (30.2 x 29.2 x 12 mm, 9 mm lens window) next to the AED, on the 15-pin ribbon cable, which enters the box through a slot in the front wall (20 x 3 mm). The camera pod faces the AED status light. |
+| **DHT22, slightly outside** | In a vented pocket on the **outside of the back wall** (pocket 22 x 12 mm, air slots on three sides, open at the top to push the module in, three wires through a hole into the box). |
+| **Door reed switch, outside** | On its own cable to a **GX12 2 or 3-pin socket** on the back wall; the switch and magnet are screwed to the cabinet door and frame. |
+| Call button | Optional 12 mm hole in the front wall, or a button on a cable. |
 | Fixing | Two ears with 4.5 mm holes. |
 | Label | A 60 x 18 mm recess in the lid for a sticker (cabinet ID or QR code). |
 
-## To check before printing (nominal sizes)
-1. The **real sizes** of the microphone board, the amplifier board and the camera board (the pocket is 25.6 x 24.6 mm, for a Pi Camera v1 / OV5647). The 2440 speaker size is from its drawing (40 x 20 x 5.8 mm, holes 36 x 16, tolerance 0.3 mm); check that the real one has the same mounting holes and where its terminals are.
-2. **Which way the front wall faces**: the camera must look at the status light, and the lens height (26 mm above the floor) must match.
-3. The **call button** type: the hole is 12 mm.
-4. Where the box goes: inside the cabinet next to the AED, or outside. This design is for a protected, dry, indoor spot (not weatherproof).
-5. Whether the Pi 3B+ ports on the right (USB, Ethernet) need access: they do not here, because the lid comes off for service.
+**How things are held:** by screw where there is a screw (Pi, lid, fan, speaker posts, pods on the cabinet); by push or press fit for the pod back plates and the DHT22 pocket (a dab of hot glue or foam if loose); and **GX12 panel sockets** (screw-ring sockets) for the cables that must come apart. If you want other sockets (for example JST or push-lock), tell me the part and its hole size and I will change the holes.
+
+## Sizes used, and where they came from
+| Part | Size used | Source and confidence |
+|---|---|---|
+| Raspberry Pi 3B+ | 85 x 56 mm, holes 58 x 49 mm, 3.5 mm from the edges | The official board drawing. Sure. |
+| Fan 4010 | 40 x 40 x 10, holes 32 x 32 mm | [Noctua NF-A4x10 specification](https://noctua.at/en/products/fan/nf-a4x10-5v/specification) and a [generic 4010 listing](https://www.newegg.com/p/13K-00EM-00B55). **One cheaper 4010 lists 31 mm between neighbouring holes**, so measure your fan and change `FAN["hole"]`. |
+| DHT22 sensor body | 15.1 x 25 x 7.7 mm | [Adafruit DHT guide](https://learn.adafruit.com/dht?view=all) (body size). Your module's circuit board may be bigger (the web shows 28 x 13 up to 40 x 15 mm for different modules): measure it. |
+| INMP441 board | 14 x 14 mm, thickness 1.6 mm | Only an unclear match ([Open Electronics lists 14 mm](https://oe2.open-electronics.org/?p=46708)). **Not confirmed: measure your board.** |
+| Pi camera (OV5647) board | 25 x 24 mm, lens about 9 mm high | [Adafruit](https://www.adafruit.com/products/1367) and [Arducam](https://www.arducam.com/blog/product/arducam-mini-ov5647-wide-angle-b0370/) (25 x 24 mm, 2 mm screws). **Hole spacing not confirmed**, so the pod holds the board by its outline, with no screws. |
+| Speaker 2440 | 40 x 20 x 5.8 mm, holes 36 x 16 mm | The seller's drawing (tolerance 0.3 mm). |
+| Speaker 4070 | 70 x 40 mm | The product name; thickness and holes **not known**. |
+| GX12 panel socket | 12.4 mm hole | The name means a 12 mm thread; **a drawing of the cut-out was not found online**. Check the socket you buy. |
+| MAX98357A board | about 20 x 18 mm | Photo of the product page, nominal. |
+
+## To do before printing
+1. **Measure the real parts with a caliper** (microphone board, camera board, DHT22 module, fan hole spacing, speaker, GX12 socket) and tell me; I update the numbers and make new files.
+2. Decide the position of the pods on the cabinet: the camera must see the AED status light.
+3. Print one set, test-fit everything, then print more.
 
 ## Printing
-PETG or ASA (not PLA, it softens near warm electronics). 0.2 mm layers, 3 walls, 20 % infill. Base open side up, lid outer face down. No supports needed. About 115 g and 53 g at full infill, less at 20 %. Print one, test-fit the Pi and the other parts before printing more.
+PETG or ASA (not PLA: it softens near warm electronics), 0.2 mm layers, 3 walls, 20 % infill, no supports. Box about 120 g and lid 55 g at full infill (less at 20 %), pods a few grams each.
 
-## Not in this design (next steps)
-- Outdoor or dust-proof version (gasket, IP65 box, a heat plan).
-- A tamper switch on the lid, a battery pack or UPS, a clear window for the camera.
-- A version for injection moulding after the pilot batch.
+## Not in this design
+- An outdoor, dust-proof version (gasket, IP65 box, heat plan).
+- A tamper switch on the lid, a battery pack or UPS.
+- A speed control for the fan (it runs all the time when plugged in; the fan adds noise, which is why the microphone is outside the box).

@@ -76,62 +76,73 @@ def view(meshes, colours, path, elev=28, azim=-58, title=""):
 
 
 def plan(path):
-    fig, ax = plt.subplots(figsize=(10, 6.9), dpi=150)
+    fig, ax = plt.subplots(figsize=(11, 7.6), dpi=150)
     W, D = M.W, M.D
     ax.add_patch(Rectangle((0, 0), W, D, fc="#eef1f4", ec="#222", lw=2.5))
     ax.add_patch(Rectangle((M.WALL, M.WALL), W - 2 * M.WALL, D - 2 * M.WALL, fc="white", ec="#888", lw=1))
     for ex in (-14, W - 2):
         ax.add_patch(Rectangle((ex, 38), 16, 20, fc="#dde3e9", ec="#555"))
-        ax.add_patch(Circle((ex + 7 if ex < 0 else ex + 7, 48), 2.25, fc="white", ec="#555"))
+        ax.add_patch(Circle((ex + 7, 48), 2.25, fc="white", ec="#555"))
     ax.add_patch(Rectangle((M.PI_X, M.PI_Y), 85, 56, fc="#cfe8d5", ec="#1b5e20", lw=2))
-    ax.text(M.PI_X + 42.5, M.PI_Y + 28, "Raspberry Pi 3B+\n85 x 56 mm", ha="center", va="center", fontsize=9, color="#1b5e20")
+    ax.text(M.PI_X + 42.5, M.PI_Y + 30, "Raspberry Pi 3B+\n85 x 56 mm", ha="center", va="center", fontsize=9, color="#1b5e20")
     for hx, hy in M.PI_HOLES:
         ax.add_patch(Circle((M.PI_X + hx, M.PI_Y + hy), 3.0, fc="#ffe0b2", ec="#e65100"))
-    for px, py in ((5, 5), (W - 5, 5), (5, D - 5), (W - 5, D - 5)):
+    for px, py in M.POSTS:
         ax.add_patch(Circle((px, py), 3.5, fc="#ffe0b2", ec="#e65100"))
-    s = M.SPK
-    ax.add_patch(Rectangle((s["cx"] - s["w"] / 2, s["cy"] - s["l"] / 2), s["w"], s["l"], fc="#d6e4ff", ec="#1a4fb4", lw=2))
-    if s["hole_dx"]:
-        for sx in (-0.5, 0.5):
-            for sy in (-0.5, 0.5):
-                ax.add_patch(Circle((s["cx"] + sx * s["hole_dx"], s["cy"] + sy * s["hole_dy"]), 1.6, fc="#ffe0b2", ec="#e65100"))
-    for gx in s["grille_cols"]:
-        for gy in s["grille_rows"]:
-            ax.add_patch(Circle((s["cx"] + gx, s["cy"] + gy), 1.2, fc="white", ec="#1a4fb4", lw=0.5))
-    small = s["w"] < 30
-    ax.text(s["cx"], s["cy"] + s["l"] / 2 + 3 if small else s["cy"] - 4,
-            "Speaker %s, %g x %g mm\nunder the lid (grille above)" % (s["name"], s["l"], s["w"]) if small else
-            "Speaker %s\n%g x %g mm\nunder the lid\n(grille above)" % (s["name"], s["l"], s["w"]),
-            ha="center", va="top" if small else "center", fontsize=8, color="#1a4fb4")
-    ax.add_patch(Circle((M.MIC["x"], M.MIC["y"]), 5, fc="#fff3c4", ec="#b8860b", lw=2))
-    ax.text(M.MIC["x"], M.MIC["y"] - 8, "Microphone\n(hole in the lid)", ha="center", va="top", fontsize=7, color="#7a5b00")
-    ax.add_patch(Rectangle((60, 72), 24, 16, fc="#fde2e4", ec="#b3261e", lw=1.5))
-    ax.text(72, 80, "Amplifier\nzone", ha="center", va="center", fontsize=7, color="#b3261e")
-    c = M.CAM
-    ax.add_patch(Rectangle((c["cx"] - 13, M.WALL), 26, 5, fc="#e6d9f7", ec="#6a1b9a", lw=1.5))
-    ax.text(c["cx"] + 16, M.WALL + 3, "Camera on the front wall,\nlooks out at the AED light", ha="left", va="center", fontsize=7, color="#6a1b9a")
-    ax.add_patch(Rectangle((M.PI_X + 5.6, 0), 10, M.WALL, fc="#333"))
-    ax.text(M.PI_X + 10.6, -2.5, "power (micro-USB)", ha="center", va="bottom", fontsize=7)
-    ax.add_patch(Circle((125, 1.2), 6, fc="white", ec="#333", lw=1.5))
-    ax.text(125, -8.5, "button hole (optional)", ha="center", va="top", fontsize=7)
-    for x in (45, 95):
-        ax.add_patch(Circle((x, D - 1.2), 4, fc="white", ec="#333", lw=1.5))
-    ax.text(70, D + 8, "two cable pass-throughs: climate sensor, door switch, button", ha="center", va="bottom", fontsize=7)
-    ax.add_patch(Rectangle((0, M.PI_Y + 20), M.WALL, 16, fc="#333"))
-    ax.text(-3, M.PI_Y + 28, "SD card\nopening", ha="right", va="center", fontsize=7)
+    # floor vents (air in) and the sticker in the lid
     for i in range(8):
-        x = 28 + 8 * i
-        ax.add_patch(Rectangle((x - 1.5, 30), 3, 20, fc="#bbb", ec="none"))
-    ax.text(58, 55, "floor vents", ha="center", fontsize=6, color="#555")
+        ax.add_patch(Rectangle((28 + 8 * i - 1.5, 30), 3, 20, fc="#bbb", ec="none"))
     ax.add_patch(Rectangle((30, 30), 60, 18, fc="none", ec="#777", ls="--"))
     ax.text(60, 33.5, "sticker recess in the lid (ID / QR)", ha="center", va="center", fontsize=6, color="#777")
-    ax.set_xlim(-26, W + 26)
-    ax.set_ylim(-12, D + 12)
+    ax.text(58, 55, "floor slots: air in", ha="center", fontsize=6, color="#555")
+    # fan on the back wall
+    f = M.FAN
+    ax.add_patch(Rectangle((f["cx"] - 20, D - M.WALL - f["thick"]), 40, f["thick"], fc="#d9d9de", ec="#444", lw=1.5))
+    ax.text(f["cx"], D - M.WALL - f["thick"] - 2, "Fan 40 x 40 x 10, blows air OUT (M3 screws from outside)", ha="center", va="bottom", fontsize=7, color="#444")
+    # GX12 sockets on the back wall
+    for (gx, gz), lab in zip(M.GX12["pos"], ("microphone\n(GX12, 6 pin)", "door switch\n(GX12, 2 or 3 pin)")):
+        ax.add_patch(Circle((gx, D - 1.2), 6.2, fc="white", ec="#333", lw=1.5))
+        ax.text(gx - (4 if gx < 30 else -4), D + 9 + (0 if gx < 30 else 9), lab, ha="right" if gx < 30 else "left", va="top", fontsize=6.5)
+    # DHT22 pocket outside the back wall
+    n = M.NOSE
+    ax.add_patch(Rectangle((n["x0"], D), n["x1"] - n["x0"], n["depth"], fc="#fff3c4", ec="#b8860b", lw=2))
+    ax.add_patch(Rectangle((n["x0"] + 6, D + 1), 22, 12, fc="white", ec="#b8860b"))
+    ax.text((n["x0"] + n["x1"]) / 2, D + n["depth"] + 2, "DHT22 pocket, outside the wall (air slots)", ha="center", va="top", fontsize=7, color="#7a5b00")
+    # speaker on the right wall
+    s = M.SPK
+    x0 = W - M.WALL - (M.SPK_POST if s["hole_l"] else 0) - s["t"]
+    ax.add_patch(Rectangle((x0, s["cy"] - s["l"] / 2), s["t"] + (M.SPK_POST if s["hole_l"] else 0), s["l"], fc="#d6e4ff", ec="#1a4fb4", lw=2))
+    ax.text(x0 - 3, s["cy"], "Speaker %s on the\nright side wall, grille\nthrough the wall" % s["name"], ha="right", va="center", fontsize=7.5, color="#1a4fb4")
+    # amplifier
+    ax.add_patch(Rectangle((106, 56), 20, 18, fc="#fde2e4", ec="#b3261e", lw=1.5))
+    ax.text(116, 65, "Amplifier", ha="center", va="center", fontsize=7, color="#b3261e")
+    # front wall: power, ribbon slot, button
+    ax.add_patch(Rectangle((M.PI_X + 5.6, 0), 10, M.WALL, fc="#333"))
+    ax.text(M.PI_X + 15.6, -2.5, "power (micro-USB)", ha="right", va="bottom", fontsize=7)
+    cs = M.CAM_SLOT
+    ax.add_patch(Rectangle((cs["cx"] - cs["w"] / 2, 0), cs["w"], M.WALL, fc="#6a1b9a"))
+    ax.text(cs["cx"] - 8, -2.5, "ribbon slot to the camera pod", ha="left", va="bottom", fontsize=7, color="#6a1b9a")
+    ax.add_patch(Circle((125, 1.2), 6, fc="white", ec="#333", lw=1.5))
+    ax.text(125, -8.5, "call button hole (optional)", ha="center", va="top", fontsize=7)
+    ax.add_patch(Rectangle((0, M.PI_Y + 20), M.WALL, 16, fc="#333"))
+    ax.text(M.PI_X + 1, M.PI_Y + 28, "SD", ha="left", va="center", fontsize=6.5, color="#fff")
+    # the pods, drawn beside the box
+    for kind, label in (("mic", "Microphone pod\n(outside, on a cable)"), ("cam", "Camera pod\n(outside, on the ribbon)")):
+        px, py = M.pod_offsets()[kind]
+        ix, iy, iz = M.PODS[kind]["inner"]
+        ox, oy = ix + 4, iy + 4
+        ax.add_patch(Rectangle((px - ox / 2 - 9, py - 4), ox + 18, 8, fc="#e3dcc4" if kind == "mic" else "#e6d9f7", ec="#555"))
+        ax.add_patch(Rectangle((px - ox / 2, py - oy / 2), ox, oy, fc="#f5efd6" if kind == "mic" else "#efe5fb", ec="#333", lw=1.5))
+        ax.text(px, py + oy / 2 + 3, label, ha="center", va="top", fontsize=7)
+    ax.add_patch(Rectangle((-81, 12), 52, 78, fc="none", ec="#999", ls=":"))
+    ax.text(-55, 8, "pods go on the cabinet, beside the AED", ha="center", va="bottom", fontsize=6.5, color="#777")
+    ax.set_xlim(-90, W + 26)
+    ax.set_ylim(-12, D + 30)
     ax.set_aspect("equal")
     ax.invert_yaxis()
     ax.set_xlabel("x (mm), left to right")
     ax.set_ylabel("y (mm), front wall at the top")
-    ax.set_title("Top view, lid removed: 150 x 96 x 46 mm base (49 mm with the lid)", fontsize=11, fontweight="bold")
+    ax.set_title("Top view, lid removed: box 150 x 96 x 46 mm (49 with the lid), DHT22 pocket 16 mm more at the back", fontsize=10.5, fontweight="bold")
     ax.grid(alpha=0.2)
     fig.savefig(path, bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -141,18 +152,22 @@ if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "."
     M.set_speaker(sys.argv[sys.argv.index("--speaker") + 1] if "--speaker" in sys.argv else "2440")
     base, lid = M.make_base(), M.make_lid()
+    pods = M.pod_parts()
     comp = {n: (m, c) for n, m, c in M.parts()}
-    sp_name = [n for n in comp if n.startswith("Speaker")][0]
-    inside = [comp[n] for n in comp if n not in (sp_name, "Microphone")]
-    view([base] + [m for m, c in inside], [(0.62, 0.68, 0.76)] + [c for m, c in inside], out + "/enclosure_parts_inside.png", elev=48, azim=-62,
-         title="Parts inside the base (lid removed): Pi, camera, amplifier")
-    below = [lid, comp[sp_name][0], comp["Microphone"][0]]
-    view(below, [(0.82, 0.84, 0.88), comp[sp_name][1], comp["Microphone"][1]], out + "/enclosure_lid_underside.png", elev=-52, azim=-60,
-         title="Lid from below: %s, microphone and seal ring" % sp_name.lower())
+    BASE_C, LID_C = (0.62, 0.68, 0.76), (0.85, 0.87, 0.90)
     lifted = lid.copy()
-    lifted.apply_translation((0, 0, 30))
-    view([base, lifted], [(0.30, 0.52, 0.80), (0.85, 0.87, 0.90)], out + "/enclosure_open.png", title="Enclosure with the lid lifted")
-    view([base, lid], [(0.30, 0.52, 0.80), (0.85, 0.87, 0.90)], out + "/enclosure_closed.png", elev=32, azim=-35, title="Enclosure closed")
-    view([base], [(0.30, 0.52, 0.80)], out + "/enclosure_base_front.png", elev=18, azim=-80, title="Front wall: camera window, power opening, button hole")
+    lifted.apply_translation((0, 0, 32))
+    view([base, lifted] + [p[1] for p in pods], [BASE_C, LID_C] + [p[2] for p in pods], out + "/enclosure_open.png", azim=-55,
+         title="Box with the lid lifted, and the two pods beside it")
+    view([base, lid], [BASE_C, LID_C], out + "/enclosure_closed.png", elev=30, azim=-35, title="Box closed, from the front")
+    inside = list(comp.values())
+    view([base] + [m for m, c in inside], [BASE_C] + [c for m, c in inside], out + "/enclosure_parts_inside.png", elev=50, azim=-62,
+         title="Parts inside (lid removed): Pi, amplifier, fan, speaker, DHT22")
+    view([base, lid], [BASE_C, LID_C], out + "/enclosure_back.png", elev=14, azim=75,
+         title="Back wall: fan vent, two GX12 sockets, DHT22 pocket")
+    view([base, lid], [BASE_C, LID_C], out + "/enclosure_right.png", elev=14, azim=12,
+         title="Right wall: speaker grille")
+    view([p[1] for p in pods] + [p[3] for p in pods], [p[2] for p in pods] + [p[4] for p in pods], out + "/enclosure_pods.png", elev=40, azim=-60,
+         title="The two pods: microphone and camera (back plates lifted)")
     plan(out + "/enclosure_plan.png")
     print("pictures written in", out)

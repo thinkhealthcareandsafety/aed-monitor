@@ -17,7 +17,8 @@ Status: **Working** = fitted and tested on the Pi. **Chosen** = decided, not yet
 | MAX98357A I2S amplifier | Chosen | VIN 5 V (pin 2), GND, BCLK pin 12 and LRC pin 35 (shared with the microphone), DIN pin 40 (GPIO21). |
 | Speaker: 4070, 4 ohm 3 W (40 x 70 mm, about Rs 249), or slim 2440, 4 ohm 2 W (40 x 20 x 5.8 mm) | Chosen (pick one) | On the amplifier's screw terminal. Cap the volume. |
 | Fan 5 V 4010 (2-pin plug) | Option | Pins 4 (5 V) and 6 (GND). Only if the Pi runs hot; it adds noise next to the microphone. A heat sink is silent. |
-| Enclosure: 3D-printed base and lid (PETG or ASA) | Designed, not printed | `hardware/enclosure/`, see `enclosure.md`. The old acrylic case is for the bench only. |
+| Enclosure: 3D-printed box, lid and two outside pods (microphone, camera), PETG or ASA | Designed (version 2), not printed | `hardware/enclosure/`, see `enclosure.md`. The old acrylic case is for the bench only. |
+| GX12 panel sockets (6-pin for the microphone, 2 or 3-pin for the door switch) and M3 screws for the fan (4010 fans come without screws) | Needed | See `enclosure.md`. |
 | Wires and small parts | Needed | Dupont jumpers, Wago 221 connectors (3.3 V block and GND block), 2-core cable for the button and switch, heat-shrink, M3 and M2.5 screws, foam tape. |
 
 Not used (decided against or only an idea): USB microphone, 4G module (not for now), AHT20 or BME280 sensors, HX711 weight sensor (idea), battery pack or UPS (option).
