@@ -7,6 +7,51 @@ Words: **edge** = the Raspberry Pi in the cabinet. **Centre / platform** = the s
 ## 1. Goal
 One place where staff and customers see every AED cabinet, are told quickly when one needs attention or goes silent, and keep the records needed for audits. Target: 100+ cabinets, several companies and sites.
 
+## 1a. Owner requirements (2026-12-04)
+These come from the owner and override anything below that disagrees.
+1. **A platform with proper pages** (list in 1b). All the cabinets of one **organisation** are connected to **one central database**.
+2. **One central place** shows every cabinet's status at once, and each cabinet can also be opened **separately**.
+3. The platform can **configure** every site and cabinet, **update** the boxes, and **perform actions** on them (restart, photo, test alert, test call, update).
+4. **Every cabinet sends all its monitoring data to the central database every half hour.**
+5. The platform has an **alert system** that sends alerts (channels and escalation in 4.3).
+6. **Microphone always on** (continuous chirp detection) on every box.
+7. **Camera schedule:** the camera runs **2 minutes continuously every 30 minutes**, and also starts **on conditions**: a beep or chirp burst, the status not Ready, the door opening, the call button, a restart, or a request from the centre or the local live view. It stays on while the condition lasts and for 2 minutes after.
+
+**How this changes the design (proposed, the owner should confirm the three decisions below):**
+- **Data every 30 minutes:** one batch per box per half hour with everything since the last batch (status summary, events, beeps, per-minute climate and system rows, door and call log, snapshots, expiry, version). Alerts and critical events are **not** held back: they are sent at once.
+- **Decision A, offline detection:** with only a half-hourly upload a dead box would be noticed after 30 to 60 minutes. Recommended: add a tiny **heartbeat every 5 minutes** (under 1 KB: status, version, uptime) and mark a box **Offline after 12 minutes**; the full batch stays every 30 minutes. If the owner wants no 5-minute traffic at all, Offline becomes "no data for 35 minutes".
+- **Decision B, silent faults:** a dark or dead AED is silent (Defibtech DDU-2000 manual), and the camera is the only way to see it. With a 2-minute window every 30 minutes such a fault can go unseen for up to 28 minutes. Accepted by the owner's schedule; the platform shows **"verified X minutes ago"** per cabinet and raises "camera window missed" if no window completed in 40 minutes.
+- **Decision C, camera stays on while not Ready:** if the last window saw anything but a green flash, the camera stays on until the AED is Ready again (so a fault is followed live, not once per half hour).
+- Camera load: 2 minutes in 30 is about 7 % of the time (about 93 % less than always on).
+- Photos: **snapshots only**, taken on status changes. No video leaves the box (privacy; see 4.10).
+- Spread the load: each box starts its window at a different minute (offset from its id) so the fleet does not all wake at once.
+
+## 1b. Pages of the platform
+1. **Sign in**, organisation switcher.
+2. **Fleet overview:** counts (Ready, Attention, Offline), list, grid and map, filters by organisation, site, status; "verified X minutes ago".
+3. **Cabinet** (one page per cabinet, tabs): Overview and live status, Status history, Beeps, Photos, Climate, Door, Calls, Expiry and maintenance, Settings, Device health, Activity (audit).
+4. **Sites:** create, edit, assign cabinets, address, contacts, floor plan.
+5. **Alerts:** active and history, acknowledge, snooze, false alarm.
+6. **Alert rules and contacts:** channels, escalation chain, on-call schedule, quiet hours and maintenance windows.
+7. **Maintenance:** pad and battery expiry calendar, service visits, tasks, spare stock.
+8. **Updates:** versions per box, staged rollout, rollback.
+9. **Devices and provisioning:** enrol a box (one-time code, QR), replace a box, rotate or revoke a key.
+10. **Actions:** per cabinet and in bulk: restart, photo now, test alert, test call, update, apply settings; every action is logged.
+11. **Reports:** readiness, outages, incidents, calls, expiry, climate; PDF, CSV, scheduled email.
+12. **Users, roles, organisations, audit log.**
+13. **Settings:** integrations, retention, notification providers.
+14. **Platform health** (status of the server and queues).
+
+## 1c. Additions recommended (not asked for, worth deciding on)
+- **Incident record:** when the AED is switched on or a status goes critical, create an incident with time, photos, who was told and who acknowledged; closed with notes (needed for audits and insurance).
+- **Power-cut and tamper alerts:** report loss of mains power (needs a small battery pack or a "last gasp" message), door open too long, unit moved or unplugged.
+- **Maintenance windows:** mute alerts during a planned service so nobody is woken for nothing.
+- **Mobile app or installable web app with push notifications** for technicians, and a **scan-the-QR** page for a cabinet.
+- **Health score and trend** per cabinet (readiness, climate stress, battery trend) to plan visits before something fails.
+- **Webhooks and a read API** so customers and the owner's other systems can use the data.
+- **Time zones, languages, data retention rules and export** per organisation.
+- **Self-test log:** keep the AED's own daily, weekly, monthly and quarterly self-test results when they can be read (question open for Defibtech).
+
 ## 2. What the edge does today (do not rebuild it)
 - Watches the AED status light with a camera (green flash = ready, red = attention, steady red = service), listens for the chirps with a microphone, reads a door switch, an emergency call button and a temperature and humidity sensor.
 - Keeps 90 days of history in SQLite, sends alerts itself (Telegram, WhatsApp, email, webhook), shows a local dashboard (`aedmon.py`, `dashboard.html`, `ui/`).
@@ -32,7 +77,7 @@ Priority: **M** = must have for the first release, **S** = should, **C** = could
 
 ### 4.1 Fleet and cabinets
 - M: fleet page with every cabinet (status, last seen, pad and battery days left, climate, door, version), filters by company, site and status, search. Cabinet page: live status, photos on status changes, event log, charts, call history.
-- M: **Offline** when no heartbeat for 3 minutes, with an alert. Show "box offline" differently from "message late", and show how many messages a box still has queued.
+- M: **Offline** when no heartbeat for 12 minutes (5-minute heartbeat, see 1a decision A), with an alert. Show "box offline" differently from "message late", and show how many messages a box still has queued.
 - S: map and floor plan per site. C: QR code per cabinet that opens its page.
 
 ### 4.2 Accounts and access
@@ -74,14 +119,14 @@ Priority: **M** = must have for the first release, **S** = should, **C** = could
 - **Call history** and call-button state.
 - **Door:** open, closed, open too long.
 - **AED model** (profile): Defibtech now; the ZOLL AED Plus (green check or red X instead of a flashing light) and others later, see `aed-profiles.md`. One platform must handle several models.
-- **Camera duty cycle** (planned): the camera sleeps and wakes on a schedule or on a beep or fault; show "sleeping / watching".
+- **Camera duty cycle** (owner schedule in 1a): the camera runs 2 minutes every 30 minutes and on conditions; show "sleeping / watching" and "verified X minutes ago".
 
 ## 6. What the edge must add (proposed contract, not built yet)
 All calls are HTTPS to the centre with `Authorization: Bearer <device key>`, JSON, UTC times as Unix seconds. The edge starts the connection (no inbound ports). The edge keeps a local queue (SQLite) and resends in order after a network failure; every item has an id so the centre can drop duplicates.
 
 **Enrollment** `POST /v1/enroll` `{ "code": "<one-time code>", "hostname": "aedpi", "version": "4.9.3" }` returns `{ "device_id": "...", "device_key": "...", "heartbeat_seconds": 60 }`.
 
-**Heartbeat** `POST /v1/heartbeat` every 30 to 60 s. The fields are the ones the edge already serves at `GET /api/state` (names kept on purpose):
+**Heartbeat** `POST /v1/heartbeat` every 5 minutes (tiny: status, version, uptime, queued), and the **full batch every 30 minutes** (same endpoint with `"full": true`, plus the events, climate rows and snapshots below). Alerts and critical events go out immediately. The fields are the ones the edge already serves at `GET /api/state` (names kept on purpose):
 ```json
 { "id": "uuid", "ts": 1796000000, "version": "4.9.3", "uptime": 86400,
   "status": "READY", "level": "ok", "title": "Ready", "detail": "...", "since": 1795990000,
@@ -109,13 +154,13 @@ Tables: companies, sites, devices (id, key hash, version, profile), heartbeats (
 
 ## 8. Non-functional
 - 100+ cabinets at one heartbeat per minute is small load; design for 1,000.
-- An alert must reach a person within 2 minutes of the edge detecting a problem, and an offline alert within 4 minutes of the last heartbeat.
+- An alert must reach a person within 2 minutes of the edge detecting a problem, and an offline alert within 15 minutes of the last heartbeat (5-minute heartbeat, 12-minute limit).
 - The platform may be down without harming a cabinet: the edge works alone.
 - The web app works on a phone, in light and dark mode, and is accessible (WCAG 2.1 AA, as the edge dashboard already is).
 
 ## 9. Suggested build order
 1. Agree this API contract. Build a heartbeat receiver and database with three simulated cabinets.
-2. Fleet page and the Offline alert (done when unplugging a box raises an alert within 4 minutes).
+2. Fleet page and the Offline alert (done when unplugging a box raises an alert within 15 minutes).
 3. Edge: queue, heartbeat, events, enrollment (built here, tested on the real Pi).
 4. Accounts, roles, audit log. Alert escalation.
 5. Expiry and maintenance, reports, climate charts.
