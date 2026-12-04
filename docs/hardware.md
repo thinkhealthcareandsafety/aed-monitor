@@ -16,8 +16,8 @@ Status: **Working** = fitted and tested on the Pi. **Chosen** = decided, not yet
 | GY-SHT40 temperature and humidity sensor (Probots PRO6340, about Rs 299) | Chosen | I2C: VIN pin 17, GND pin 20, SDA pin 3, SCL pin 5. The better sensor than the DHT22. |
 | MAX98357A I2S amplifier | Chosen | VIN 5 V (pin 2), GND, BCLK pin 12 and LRC pin 35 (shared with the microphone), DIN pin 40 (GPIO21). |
 | Speaker: 4070, 4 ohm 3 W (40 x 70 mm, about Rs 249), or slim 2440, 4 ohm 2 W (40 x 20 x 5.8 mm) | Chosen (pick one) | On the amplifier's screw terminal. Cap the volume. |
-| Fan 5 V 4010 (2-pin plug) | Option | Pins 4 (5 V) and 6 (GND). Only if the Pi runs hot; it adds noise next to the microphone. A heat sink is silent. |
-| Enclosure: 3D-printed box, lid and two outside pods (microphone, camera), PETG or ASA | Designed (version 2), not printed | `hardware/enclosure/`, see `enclosure.md`. The old acrylic case is for the bench only. |
+| Fan 5 V 4010 (2-pin plug, 40 x 40 x 10) | Option | Pins 4 (5 V) and 6 (GND). Mounted on the lid in enclosure version 3 (M3 screws, not included). Only if the Pi runs hot. A heat sink is silent. |
+| Enclosure: slim 3D-printed box (96 x 96 x 32 mm) with the fan on the lid, lid and two outside pods (microphone, camera), PETG or ASA | Designed (version 3), not printed | `hardware/enclosure/`, see `enclosure.md`. The old acrylic case is for the bench only. |
 | GX12 panel sockets (6-pin for the microphone, 2 or 3-pin for the door switch) and M3 screws for the fan (4010 fans come without screws) | Needed | See `enclosure.md`. |
 | Wires and small parts | Needed | Dupont jumpers, Wago 221 connectors (3.3 V block and GND block), 2-core cable for the button and switch, heat-shrink, M3 and M2.5 screws, foam tape. |
 

@@ -52,10 +52,10 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 </style>
 
 <h1>AED Box Enclosure</h1>
-<p class="sub">Version 2: Pi 3B+, amplifier, fan and __SPEAKER_NAME__ speaker inside; microphone and camera in outside pods; DHT22 in a pocket on the back wall. Sizes of the small boards are nominal.</p>
+<p class="sub">Version 3, slim: Pi 3B+ with all its ports reachable, the fan on the lid, the __SPEAKER_NAME__ speaker grille on the back wall, microphone and camera in outside pods, DHT22 in a pocket on the left wall. Sizes of the small boards are nominal.</p>
 <div class="wrap">
   <div class="stage" id="stage"><canvas id="cv" role="img" aria-label="3D model of the enclosure, drag to rotate"></canvas>
-    <div class="dim" id="dimtxt">150 x 96 x 49 mm</div>
+    <div class="dim" id="dimtxt">96 x 96 x 32 mm</div>
     <div class="hint">Drag to rotate. Scroll or pinch to zoom.</div></div>
   <div class="panel">
     <div class="card"><h2>View</h2><div class="views">
@@ -65,9 +65,9 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <div class="rl" style="margin-top:8px"><label for="baseop">Box opacity</label><b id="baseopv">100 %</b></div><input id="baseop" type="range" min="15" max="100" value="100"></div>
     <div class="card"><h2>Parts</h2><div id="toggles"></div></div>
     <div class="card"><h2>Facts</h2><ul class="facts">
-      <li><span>Box</span><b>150 x 96 x 49 mm</b></li><li><span>With DHT22 pocket</span><b>112 mm deep</b></li>
-      <li><span>Fan</span><b>40 x 40 x 10, back wall, blows out</b></li><li><span>Speaker</span><b>right side wall grille</b></li>
-      <li><span>Sockets</span><b>2 x GX12 on the back wall</b></li><li><span>Pods</span><b>mic and camera, screw to the wall</b></li>
+      <li><span>Box</span><b>96 x 96 x 32 mm</b></li><li><span>Fan</span><b>on the lid, blows out</b></li>
+      <li><span>Right wall</span><b>2 USB and Ethernet</b></li><li><span>Front wall</span><b>power, HDMI, audio</b></li>
+      <li><span>Left wall</span><b>SD card, DHT22 pocket</b></li><li><span>Back wall</span><b>speaker grille, 2 GX12</b></li>
       <li><span>Print</span><b>PETG or ASA, no supports</b></li></ul>
       <p class="note" style="margin-top:8px">The pods are drawn beside the box, as printed. They go on the cabinet next to the AED, the camera pod facing the status light. Check the real board sizes with a caliper before printing.</p></div>
   </div>
@@ -124,7 +124,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); dist = Math.max(120, 
 // controls
 document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { [az, el] = VIEWS[b.dataset.v]; zoomed = false; size(); }));
 const lift = document.getElementById('lift'), liftv = document.getElementById('liftv');
-function setLift(){ lidGroup.position.z = +lift.value; liftv.textContent = lift.value + ' mm'; document.getElementById('dimtxt').textContent = '150 x 96 x ' + (49 + (+lift.value)) + ' mm with the lid lifted'; if (+lift.value === 0) document.getElementById('dimtxt').textContent = '150 x 96 x 49 mm'; dirty = true; }
+function setLift(){ lidGroup.position.z = +lift.value; liftv.textContent = lift.value + ' mm'; document.getElementById('dimtxt').textContent = '96 x 96 x ' + (32 + (+lift.value)) + ' mm with the lid lifted'; if (+lift.value === 0) document.getElementById('dimtxt').textContent = '96 x 96 x 32 mm'; dirty = true; }
 lift.addEventListener('input', setLift); setLift();
 const bo = document.getElementById('baseop'), bov = document.getElementById('baseopv');
 function setOp(){ const o = bo.value / 100; mats.base.transparent = o < 1; mats.base.opacity = o; mats.base.depthWrite = o >= 1; mats.base.needsUpdate = true; mats.base_e.opacity = 0.5 * o; bov.textContent = bo.value + ' %'; dirty = true; }
@@ -155,7 +155,7 @@ if __name__ == "__main__":
     meshes = [base, lid]
     for name, mesh, col in M.parts():
         pid = keys.get(name, "spk")
-        parts.append(dict(id=pid, name=name, color="#%02x%02x%02x" % tuple(int(255 * c) for c in col), edges=False, onlid=False, b64=pack(mesh)))
+        parts.append(dict(id=pid, name=name, color="#%02x%02x%02x" % tuple(int(255 * c) for c in col), edges=False, onlid=(pid == "fan"), b64=pack(mesh)))
         meshes.append(mesh)
     for label, mesh, col, board, bcol in M.pod_parts():
         pid = "mic" if label.startswith("Mic") else "cam"
