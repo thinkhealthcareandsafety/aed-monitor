@@ -3,6 +3,7 @@
 Newest first. Version numbers match `VERSION` in `aedmon.py` (shown at the bottom of the dashboard menu).
 
 ## 4.9.1 (2026-12-04)
+- `climatetest.py`: bench test that reads the sensor directly and prints temperature, humidity and dew point (`python3 climatetest.py dht22`, `sht4x`, `sht3x`). Stop the monitor first.
 - **DHT22 / AM2302 support** for the cabinet climate sensor (Settings, Climate sensor: sensor type `dht22`, data pin `climate.gpio`, default GPIO22 = physical pin 15; wiring in `docs/img/dht22-wiring.png`). Read through the kernel GPIO character device (`/dev/gpiochip0`, uAPI v2) with the standard library only: the kernel time-stamps every edge, so no extra package is needed. Up to 4 tries per reading, checksum and range checks, the last 40 pulses are decoded (so a missed first edge does not matter). Same alerts, card and charts as the SHT sensors. Pins 18 to 21 are refused (microphone).
 - Tests: 12 more in `tests/test_climate.py` (decode, negative temperatures, checksum, missed edges, distorted pulses, event parsing through a pipe, kernel structure sizes). Not yet tested on a real DHT22 (needs the Pi). The SHT40 is still the better sensor: the DHT22 can fail now and then on Linux.
 
