@@ -8,6 +8,7 @@ Status: **first design, 2026-12-04, not yet printed or fitted.** Made in code (p
 | `assembled.stl` | Both parts in place, for looking at in a viewer or CAD tool |
 | `make_enclosure.py` | The parametric model (sizes at the top). `pip install trimesh manifold3d numpy`, then `python3 make_enclosure.py .` (slim 2440 speaker, the default) or `python3 make_enclosure.py . --speaker 4070` (the bigger speaker) |
 | `render_preview.py` | Makes the pictures below |
+| `make_viewer.py` | Makes an interactive 3D viewer page (one HTML file): `python3 make_viewer.py viewer.html`. Rotate, zoom, lift the lid, show or hide each part |
 | `enclosure_plan.png`, `enclosure_open.png`, `enclosure_closed.png`, `enclosure_base_front.png`, `enclosure_parts_inside.png`, `enclosure_lid_underside.png` | Layout plan and 3D views, including the parts in place |
 
 ![plan](../hardware/enclosure/enclosure_plan.png)
