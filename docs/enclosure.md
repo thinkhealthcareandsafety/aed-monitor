@@ -1,6 +1,6 @@
 # Enclosure for the AED Monitor box (version 3, slim, 2026-12-04)
 
-Status: **third design, not yet printed or fitted.** Slim: **96 x 96 x 32 mm** (126 mm wide with the DHT22 pocket and the fixing ears). Made in code: change a size at the top of `hardware/enclosure/make_enclosure.py`, run it, and all files are made again. Files in `hardware/enclosure/`:
+Status: **third design, not yet printed or fitted.** Slim: **96 x 96 x 32 mm** (124 mm wide with the DHT22 pocket and the fixing ears). Made in code: change a size at the top of `hardware/enclosure/make_enclosure.py`, run it, and all files are made again. Files in `hardware/enclosure/`:
 
 | File | What it is |
 |---|---|
@@ -35,10 +35,10 @@ Status: **third design, not yet printed or fitted.** Slim: **96 x 96 x 32 mm** (
 | Amplifier (MAX98357A) | Inside behind the Pi, stuck down with foam tape. |
 | **Microphone (INMP441), outside** | In a pod (20.4 x 20.4 x 8 mm, 2.5 mm sound hole) on a cable to a **GX12 6-pin socket** on the back wall. The pod screws to the cabinet through two ears (M3). Foam or a rubber ring between the board and the sound hole. |
 | **Camera, outside** | In a pod (30.2 x 29.2 x 12 mm, 9 mm lens window) next to the AED, on the 15-pin ribbon cable, which leaves the box **through a slot in the lid** (20 x 3 mm, above the Pi's camera connector, in front of the fan). The camera pod faces the AED status light. |
-| **DHT22, slightly outside** | In a vented pocket on the outside of the **left wall** (lying flat, open at the top to push the module in, air slots on three sides, three wires through a hole into the box). |
+| **DHT22, slightly outside** | The module is the white sensor body on a small black board with three pins (`+`, `out`, `-`): about **42 long, 16 wide, 10 thick** in all (from the photos: nominal, measure yours and change `DHT` in `make_enclosure.py`). It lies flat in a vented pocket (47 mm long) on the outside of the **left wall**, pins towards the back, open at the top to push it in, air slots on three sides; the three wires (Dupont plugs on the pins) go through a hole in the left wall into the box. |
 | **Door reed switch and call button, outside** | On cables to a **GX12 4-pin socket** (door switch 2 wires, button 2 wires) on the back wall. The switch and magnet are screwed to the cabinet door and frame. |
 | Lid | Four M2.5 self-tapping screws into small bosses in the corners (the Pi's rounded corners leave room), plus a 28 x 32 mm recess for a sticker (cabinet ID or QR code). |
-| Fixing | Two ears with 4.5 mm holes. |
+| Fixing | Two ears with 4.5 mm holes (the left one is in front of the DHT22 pocket, the right one beside the ports). |
 
 **How things are held:** by screw where there is a screw (Pi, lid, fan, speaker posts, pods on the cabinet); by press fit for the pod back plates and the DHT22 pocket (a dab of hot glue or foam if loose); GX12 screw-ring sockets for the cables that must come apart. For other sockets (JST, push-lock, 3.5 mm jack) tell me the part and its hole size.
 
@@ -51,7 +51,8 @@ Every part and every opening was checked by computer: none of the stand-ins for 
 | Raspberry Pi 3B+ board and holes | 85 x 56 mm, holes 58 x 49 mm, 3.5 mm from the edges, 3 mm corner radius | The official board drawing. Sure. |
 | Pi port positions and heights (Ethernet 16 x 13.5 mm at 10.25 mm from the front edge; two USB stacks 13.1 x 15.6 mm at 29 and 47 mm; power at 10.6, HDMI at 32, audio at 53.5 mm from the left end) | as listed | The official mechanical drawing **from memory, not looked up in this session**: test-fit a real Pi, or check the drawing on the Raspberry Pi site, before printing. |
 | Fan 4010 | 40 x 40 x 10, holes 32 x 32 mm | [Noctua NF-A4x10 specification](https://noctua.at/en/products/fan/nf-a4x10-5v/specification) and a [generic 4010 listing](https://www.newegg.com/p/13K-00EM-00B55). **One cheaper 4010 lists 31 mm between neighbouring holes**: measure your fan and change `FAN["hole"]`. |
-| DHT22 sensor body | 15.1 x 25 x 7.7 mm | [Adafruit DHT guide](https://learn.adafruit.com/dht?view=all). Your module's circuit board may be bigger (28 x 13 up to 40 x 15 mm on the web): measure it. |
+| DHT22 sensor body | 15.1 x 25 x 7.7 mm | [Adafruit DHT guide](https://learn.adafruit.com/dht?view=all). |
+| DHT22 module (body + board + pins) | about 42 x 16 x 10 mm | **Estimated from the owner's photos, not measured.** The board is wider than the body's footprint suggests; the web shows 28 x 13 up to 40 x 15 mm boards. Measure yours. |
 | INMP441 board | 14 x 14 mm, 1.6 mm thick | Only an unclear match ([Open Electronics](https://oe2.open-electronics.org/?p=46708)). **Not confirmed: measure your board.** |
 | Pi camera (OV5647) board | 25 x 24 mm, lens about 9 mm high | [Adafruit](https://www.adafruit.com/products/1367) and [Arducam](https://www.arducam.com/blog/product/arducam-mini-ov5647-wide-angle-b0370/). Hole spacing not confirmed, so the pod holds the board by its outline, with no screws. |
 | Speaker 2440 | 40 x 20 x 5.8 mm, holes 36 x 16 mm | The seller's drawing (tolerance 0.3 mm). |

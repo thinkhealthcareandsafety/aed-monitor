@@ -80,9 +80,9 @@ def plan(path):
     W, D = M.W, M.D
     ax.add_patch(Rectangle((0, 0), W, D, fc="#eef1f4", ec="#222", lw=2.5))
     ax.add_patch(Rectangle((M.WALL, M.WALL), W - 2 * M.WALL, D - 2 * M.WALL, fc="white", ec="#888", lw=1))
-    for ex in (-14, W - 2):
-        ax.add_patch(Rectangle((ex, 38), 16, 20, fc="#dde3e9", ec="#555"))
-        ax.add_patch(Circle((ex + 7, 48), 2.25, fc="white", ec="#555"))
+    for ex, ya, yb in ((-14, 12, 32), (W - 2, 38, 58)):
+        ax.add_patch(Rectangle((ex, ya), 16, yb - ya, fc="#dde3e9", ec="#555"))
+        ax.add_patch(Circle((ex + 7, (ya + yb) / 2), 2.25, fc="white", ec="#555"))
     for bx, by in M.BOSS:
         ax.add_patch(Circle((bx, by), M.BOSS_R, fc="#ffe0b2", ec="#e65100"))
     # the Pi with its ports

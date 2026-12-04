@@ -31,8 +31,12 @@ SPK = dict(name="2440", cx=70.0, cz=14.0, l=40.0, w=20.0, t=5.8, hole_l=36.0, ho
 SPK_POST = 4.0
 # ---- GX12 panel sockets on the back wall (12 mm thread, hole nominal 12.4): microphone (6 pins) and door switch + call button (4 pins) ----
 GX12 = dict(d=12.4, pos=[(14.0, 14.0), (32.0, 14.0)])
-# ---- DHT22 pocket on the outside of the LEFT wall (module body 15.1 x 25 x 7.7, nominal), lying flat, open at the top ----
-NOSE = dict(y0=62.0, y1=92.0, z0=4.0, z1=26.0, depth=16.0, wall=2.0)
+# ---- DHT22 module: the white sensor body (15.1 x 25 x 7.7, Adafruit) sits on a small black board with 3 pins ("+", "out", "-"). From the photos the whole module
+# is about 42 long (body, board and pins), 16 wide and 10 thick: NOMINAL, measure yours and change DHT. It lies flat, pins towards the back, in a vented pocket
+# on the outside of the LEFT wall, open at the top, with a hole for the three wires into the box. ----
+DHT = dict(L=42.0, Wd=16.0, T=10.0)
+_NW = 2.0
+NOSE = dict(y1=94.0, y0=94.0 - (DHT["L"] + 2 * _NW + 1.0), z0=4.0, z1=4.0 + _NW + DHT["Wd"] + 4.0, depth=DHT["T"] + 1.5 + _NW, wall=_NW)
 AMP = dict(x0=62.0, x1=82.0, y0=62.0, y1=80.0)                 # amplifier board zone (about 20 x 18, nominal)
 # ---- camera ribbon slot in the LID, above the Pi's camera (CSI) connector (position nominal: check on a real Pi); the ribbon rises straight up and out ----
 CAM_SLOT = dict(cx=PI_X + 45.0, cy=PI_Y + 5.0, w=20.0, d=3.0)
@@ -101,8 +105,8 @@ def make_base():
         add.append(cyl(bx, by, FLOOR - 0.1, H, BOSS_R))
     for hx, hy in PI_HOLES:                                                # Pi standoffs (M2.5 self-tapping)
         add.append(cyl(PI_X + hx, PI_Y + hy, FLOOR - 0.1, FLOOR + STAND_H, 2.75))
-    for x0, x1 in ((-14.0, 2.0), (W - 2.0, W + 14.0)):                     # fixing ears
-        add.append(box(x0, x1, 38.0, 58.0, 0.0, 3.0))
+    for x0, x1, ya, yb in ((-14.0, 2.0, 12.0, 32.0), (W - 2.0, W + 14.0, 38.0, 58.0)):     # fixing ears (the left one is in front of the DHT22 pocket)
+        add.append(box(x0, x1, ya, yb, 0.0, 3.0))
     for sx in (-0.5, 0.5):                                                 # posts for the speaker's own screws, on the back wall
         for sz in (-0.5, 0.5):
             add.append(cyly(SPK["cx"] + sx * SPK["hole_l"], SPK["cz"] + sz * SPK["hole_w"], D - WALL - SPK_POST, D - WALL + 0.1, 2.5))
@@ -115,8 +119,8 @@ def make_base():
         cut.append(cyl(bx, by, H - 10.0, H + 1, 1.05))
     for hx, hy in PI_HOLES:
         cut.append(cyl(PI_X + hx, PI_Y + hy, FLOOR + 1.0, FLOOR + STAND_H + 1, 1.1))
-    for ex in (-7.0, W + 7.0):
-        cut.append(cyl(ex, 48.0, -1.0, 4.0, 2.25))
+    for ex, ey in ((-7.0, 22.0), (W + 7.0, 48.0)):
+        cut.append(cyl(ex, ey, -1.0, 4.0, 2.25))
     # RIGHT wall: the Pi's USB (x2) and Ethernet ports, with 0.8 mm clearance (Ethernet 16 x 13.5, USB stacks 13.1 x 15.6)
     xr0, xr1 = W - WALL - 1.0, W + 1.0
     cut.append(box(xr0, xr1, PI_Y + 2.25 - 0.3, PI_Y + 18.25 + 0.8, Z_TOP - 0.5, Z_TOP + 13.5 + 0.8))
@@ -128,9 +132,9 @@ def make_base():
     cut.append(cyly(PI_X + 53.5, Z_TOP + 3.2, -1.0, WALL + 1.0, 5.0))
     # LEFT wall: SD card opening, air slots, wire hole into the DHT22 pocket
     cut.append(box(-1.0, WALL + 1.0, PI_Y + 28.0 - 8.0, PI_Y + 28.0 + 8.0, FLOOR + 0.7, FLOOR + STAND_H + 1.0))
-    for y in (12.0, 46.0, 54.0):
+    for y in (12.0, 24.0, 36.0):
         cut.append(box(-1.0, WALL + 1.0, y - 3.0, y + 3.0, 16.0, 20.0))
-    cut.append(box(-1.0, WALL + 1.0, 74.0, 84.0, 14.0, 20.0))
+    cut.append(box(-1.0, WALL + 1.0, NOSE["y1"] - 12.0, NOSE["y1"] - 4.0, 14.0, 20.0))        # the three wires go through here
     # floor slots under the Pi: cool air comes in here
     for i in range(8):
         cut.append(box(20.0 + 8.0 * i - 1.5, 20.0 + 8.0 * i + 1.5, 20.0, 45.0, -1.0, FLOOR + 1.0))
@@ -147,7 +151,8 @@ def make_base():
     ix = -n["depth"] + n["wall"]
     cut.append(box(ix, 0.01, n["y0"] + n["wall"], n["y1"] - n["wall"], n["z0"] + n["wall"], n["z1"] + 1.0))
     for z in (10.0, 15.0, 20.0):
-        cut.append(box(-n["depth"] - 1.0, ix + 1.0, n["y0"] + 5.0, n["y1"] - 5.0, z, z + 2.5))
+        for ya in (n["y0"] + 6.0, n["y0"] + 22.0):
+            cut.append(box(-n["depth"] - 1.0, ix + 1.0, ya, ya + 12.0, z, z + 2.5))
         cut.append(box(ix + 1.0, -1.0, n["y0"] - 1.0, n["y0"] + n["wall"] + 1.0, z, z + 2.5))
         cut.append(box(ix + 1.0, -1.0, n["y1"] - n["wall"] - 1.0, n["y1"] + 1.0, z, z + 2.5))
     return diff(body, cut)
@@ -228,7 +233,7 @@ def parts():
     ys1 = D - WALL - SPK_POST
     spk = [box(SPK["cx"] - SPK["l"] / 2, SPK["cx"] + SPK["l"] / 2, ys1 - SPK["t"], ys1, SPK["cz"] - SPK["w"] / 2, SPK["cz"] + SPK["w"] / 2)]
     n = NOSE
-    dht = [box(-n["depth"] + n["wall"] + 1.0, -n["depth"] + n["wall"] + 1.0 + 7.7, n["y0"] + 2.5, n["y0"] + 27.5, 8.0, 23.1)]
+    dht = [box(-n["depth"] + n["wall"] + 0.5, -n["depth"] + n["wall"] + 0.5 + DHT["T"], n["y0"] + n["wall"] + 0.5, n["y0"] + n["wall"] + 0.5 + DHT["L"], 8.0, 8.0 + DHT["Wd"])]
     return [("Raspberry Pi 3B+", trimesh.util.concatenate(pi), (0.20, 0.62, 0.30)),
             ("Amplifier", trimesh.util.concatenate(amp), (0.85, 0.28, 0.28)),
             ("Fan 40 x 40 x 10", trimesh.util.concatenate(fan), (0.35, 0.35, 0.40)),
